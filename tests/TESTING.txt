@@ -1,0 +1,135 @@
+VERIFICA DEL PACCHETTO INAr
+==========================
+
+Ambito
+------
+Sono stati modificati soltanto i file sotto INAr/tests.
+I test descrivono risultati matematici e contratti dell'API; non sostituiscono
+una verifica completa della teoria statistica, delle prestazioni o dei requisiti CRAN.
+
+Analisi della suite precedente
+-----------------------------
+* test-katz-cpp.R conteneva confronti utili con stats, controlli dei parametri,
+  ricorrenza, momenti, code, log-probabilita e riproducibilita RNG: conservato.
+* test-INARfit.R era interamente commentato e non verificava alcuna stima.
+* test-INAR1_different_innovations.R verificava soltanto la riproducibilita
+  di un caso Poisson, senza un riferimento indipendente.
+* test-SMC-genpoi.R conteneva buoni riferimenti per l'inversione GP.
+  Il controllo del supporto finito usava una regex incompatibile con
+  maiuscole e testo dell'errore realmente emesso: corretto.
+  Il caso con media 1e9 pretendeva un messaggio di errore specifico, mentre
+  l'implementazione non aveva quel limite. Ora verifica che il calcolo
+  termini entro un budget operativo oppure rifiuti esplicitamente il caso.
+  Un algoritmo efficiente che restituisce valori finiti supera il controllo.
+
+Mappa dei test
+--------------
+test-INAR1_different_innovations.R
+  Thinning e ordine dei lag contro una ricorsione R indipendente; burn-in;
+  nove famiglie di innovazioni a thinning nullo; funzione custom, forma,
+  lunghezza e validita dei conteggi; domini di n, burnout e coefficienti.
+
+test-moments.R
+  getMINN sotto H0 (alphas nulli), varianza con divisore n-1, momento terzo
+  tramite cumulanti fattoriali e tensore dei lag per p > 1; indipendenza
+  dall'ambiente chiamante; parametri noti delle famiglie; proiezione
+  binomiale/Katz su supporto intero; identificazione ZINB con tre momenti;
+  rifiuto di momenti incompatibili con la famiglia scelta.
+
+test-INARfit.R
+  YW, CLS, CML e SP su dati Poisson generati da una ricorsione indipendente;
+  ordini multipli e superiori al lag predefinito di acf; coerenza tra
+  parametri riportati e fitted; NB e Katz con momenti e supporto ammissibili;
+  dipendenza negativa, stima esplosiva e input non validi.
+  I limiti di recupero dei parametri sono ampi e con seed fisso; non sono
+  test della distribuzione asintotica degli stimatori.
+
+test-likelihoods.R
+  Likelihood Poisson contro convoluzioni dbinom * dpois; indipendenza
+  alpha=0; fallimenti numerici SP che non devono favorire l'ottimizzazione.
+
+test-INARtests.R
+  Score SMC Poisson e Katz contro calcoli indipendenti; zeri nel caso GP;
+  p-value asintotico destro; bootstrap par/semipar, correzione +1,
+  confronto bootvec con il risultato nativo e variabilita non nulla
+  (intercetta anche un bootvec erroneamente pieno di zeri); saveboot;
+  dispatch pubblico GP/Katz; repliche NB non finite; HMC, DI, ZI e ZIDI;
+  conteggi non validi e distribuzioni prive di score; CDF empirica su
+  griglia sparsa; gestione di dati costanti nell'IPtest sperimentale.
+
+test-SMC-genpoi.R
+  Inversione GP in scala log, underflow di exp(-lambda), riferimento PMF,
+  caso limite Poisson, supporto finito, parametri e budget di calcolo.
+
+test-forecast.R
+  Fitted dai lag osservati; ricorsione della media; media e varianza
+  condizionate delle traiettorie Poisson; quantili e mediane delle
+  simulazioni; NB a thinning nullo (la previsione deve usare la famiglia
+  richiesta oppure dichiararla non supportata); domini degli argomenti.
+
+test-MINAR.R
+  Ricorsione multivariata indipendente; ordine dei lag e direzione dei
+  coefficienti; thinning nullo, dimensioni m=1 e identita per le medie
+  delle innovazioni stimata da YW.
+
+test-visualization.R
+  Stampa e ritorno invisibile dei forecast e dei test; ACF/PACF contro stats;
+  costruzione effettiva dei layer ggplot per density/ECDF bootstrap,
+  sottotitolo KS e gestione di repliche mancanti/non finite;
+  produzione effettiva del grafico plot.INAR su device fuori schermo.
+
+helper-INAr.R
+  Fixture indipendenti, seed locali e riferimenti matematici condivisi;
+  isolamento dei casi potenzialmente troppo costosi.
+  Nessuna nuova dipendenza esterna e nessuna scrittura persistente durante
+  i test: eventuali file temporanei del worker Windows sono rimossi.
+
+Esecuzione
+----------
+Dalla cartella che contiene INAr:
+  devtools::test("INAr")
+
+Per gruppi:
+  devtools::test("INAr", filter = "moments|katz")
+  devtools::test("INAr", filter = "INARfit|likelihoods")
+  devtools::test("INAr", filter = "SMC-genpoi|INARtests")
+  devtools::test("INAr", filter = "forecast|MINAR|visualization")
+
+Dopo un'installazione con i test:
+  R CMD INSTALL --install-tests INAr
+  Rscript -e 'testthat::test_package("INAr")'
+
+Una suite che segnala errori termina correttamente con esito negativo.
+Non usare skip o expect_failure per nascondere i difetti dei sorgenti.
+Per una vista completa, testthat::set_max_fails(Inf) evita l'interruzione
+anticipata; i reporter possono comunque limitare i dettagli stampati.
+Il controllo finale per la pubblicazione resta devtools::check().
+
+Budget dei processi
+------------------
+Il caso GP con media 1e9 e il caso IPtest costante vengono eseguiti in un
+worker separato con budget operativo di 15 secondi ciascuno.
+Su Unix si usa un fork e SIGKILL alla scadenza: un timeout basato solo su
+SIGTERM non interrompe necessariamente un loop C++ privo di checkUserInterrupt.
+Su Windows si usa Rscript con system2(timeout=...). Il ramo Windows non e
+stato verificato in questa sessione Linux.
+Il timeout e una soglia pratica di regressione, non una proprieta teorica
+del generatore. Un timeout, un crash o un risultato non finito resta un errore.
+
+Interpretazione e limiti
+-----------------------
+Il riepilogo della verifica locale e le criticita osservate sono riportati
+in ESITO_TEST.txt. La suite non deve risultare verde finche i difetti
+segnalati non vengono risolti nei sorgenti: questa attivita autorizzava
+modifiche soltanto ai test.
+
+I metodi summary e plot forecast dichiarati esplicitamente non implementati
+non vengono trasformati artificialmente in funzionalita complete dai test.
+Per IPtest si controllano terminazione e validita numerica dell'output;
+la validazione scientifica del doppio bootstrap resta separata.
+I test non misurano copertura di codice e non certificano dimensione,
+potenza o calibrazione dei test statistici. Queste ultime richiedono
+simulazioni Monte Carlo piu ampie, da eseguire fuori dalla suite CRAN.
+Le NOTE/WARNING di documentazione, import e flag di compilazione del
+precedente R CMD check non possono essere risolte modificando solo tests.
+

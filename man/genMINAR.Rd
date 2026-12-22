@@ -11,7 +11,7 @@ genMINAR(n, m, A_list, lambdas, inn = "poi", burnout = 500)
 
 \item{m}{integer, number of series, dimension of the process.}
 
-\item{A_list}{vector, thinning parameters. The lenght of this vector defines the number of lags \code{p} of the INAR(p) process.}
+\item{A_list}{vector, thinning parameters. The lenght of this vector defines the number of lags \code{p} of the MINAR(p) process.}
 
 \item{lambdas}{vector, parameters of the innovation distribution.}
 

@@ -6,7 +6,7 @@
 #'
 #' @param n integer, number of observations, length of the series.
 #' @param m integer, number of series, dimension of the process.
-#' @param A_list vector, thinning parameters. The lenght of this vector defines the number of lags `p` of the INAR(p) process.
+#' @param A_list vector, thinning parameters. The lenght of this vector defines the number of lags `p` of the MINAR(p) process.
 #' @param lambdas vector, parameters of the innovation distribution.
 #' @param inn character, innovation distribution. Default value is `"poi"`, alternative values are `"negbin"` for Negative Binomial, `"genpoi"` for Generalized Poisson and `"katz"` for the Katz family.
 #' @param burnout integer, number of starting observations to discard. Set to 500 by default.
@@ -34,7 +34,7 @@ genMINAR <- function(n, m, A_list, lambdas, inn="poi", burnout=500){
 
     # Poisson marginal
     if(inn == "poi"){
-        # stopifnot(length(lambdas) == m)
+        stopifnot(length(lambdas) == m)
 
         resid_ <- matrix(0, nrow = s, ncol = m)
         for(j in 1:m){
@@ -47,9 +47,11 @@ genMINAR <- function(n, m, A_list, lambdas, inn="poi", burnout=500){
 
     X <- MINARp_gen_cpp(resid_, A_mat)
 
-    X_sim <- X[(burnout+1):s,]
+    # X_sim <- X[(burnout+1):s,]
+    # Maximum-based trasformation
+    # X_max <- apply(X_sim, 1, max)
 
-    return(X_sim)
+    return(list(X=X[(burnout+1):s,],res=resid_[(burnout+1):s,], M = apply(X[(burnout+1):s,], 1, max)))
 }
 
 # example
@@ -77,6 +79,7 @@ genMINAR <- function(n, m, A_list, lambdas, inn="poi", burnout=500){
 
 
 
+### DA INSERIRE SUCCESSIVAMENTE IN SCRIPT DEDICATO STIM MINAR
 #' Yule-Walker for MINAR(p) alphas parameter estimation
 #'
 #' Experimental function
@@ -95,7 +98,7 @@ genMINAR <- function(n, m, A_list, lambdas, inn="poi", burnout=500){
 #'
 #' @export
 estimMYW <- function(X, p, inn = "poi", ...) {
-    stopifnot(inn %in% c("poi"))
+    stopifnot(inn %in% c("poi","bvpoi"))
 
     X <- as.matrix(X)
     n <- nrow(X)
@@ -109,6 +112,7 @@ estimMYW <- function(X, p, inn = "poi", ...) {
         X1 <- X[(h + 1):n, , drop = FALSE]
         X2 <- X[1:(n - h), , drop = FALSE]
 
+        # calcolo scarti X1 - mu_hat e X2 - mu_hat per colonna
         X1c <- sweep(X1, 2, mu_hat)
         X2c <- sweep(X2, 2, mu_hat)
 
@@ -139,14 +143,28 @@ estimMYW <- function(X, p, inn = "poi", ...) {
     A_list <- vector("list", p)
     names(A_list) <- paste0("A", 1:p)
 
+    # CORREZIONE: ho fatto t(A_hat) perchè mi venivano i valori extradiagonali
+    # invertiti rispetto alla realtà delle serie generate
+    # da capire la fonte del bug!
     for (k in 1:p) {
-        A_list[[k]] <- A_hat[, ((k - 1) * m + 1):(k * m)]
+        A_list[[k]] <- t(A_hat[, ((k - 1) * m + 1):(k * m)])
     }
 
     # Stima lambda (innovazioni Poisson)
-    lambda_hat <- mu_hat
-    for (k in 1:p) {
-        lambda_hat <- lambda_hat - A_list[[k]] %*% mu_hat
+    if(inn == "poi") {
+        stopifnot(length(mu_hat) == m)
+        lambda_hat <- mu_hat
+        for (k in 1:p) {
+            lambda_hat <- lambda_hat - A_list[[k]] %*% mu_hat
+        }
+    } else if(inn == "bvpoi") {
+        # check NON VA
+        # a <- mu_hat[1] - A_list[[1]][1, ] %*% mu_hat
+        # b <- mu_hat[2] - A_list[[1]][2, ] %*% mu_hat
+        # c <- (var(X[, 1]) - A_list[[1]][1, ] %*% var(X)) + (var(X[, 2]) - A_list[[1]][2, ] %*% var(X)) - (cov(X[, 1], X[, 2]) - A_list[[1]][1, ] %*% cov(X))
+        # lambda_hat <- c("a"=a,"b"=b,"c"=c)
+    } else {
+        stop("please specify one of the available distributions", call. = FALSE)
     }
 
     OUT <- list("alphas" = A_list,
@@ -156,6 +174,60 @@ estimMYW <- function(X, p, inn = "poi", ...) {
     return(OUT)
 }
 
+
+### DA INSERIRE SUCCESSIVAMENTE IN SCRIPT DEDICATO STIM MINAR
+#' Maximum Likelihood for MINAR(p) parameter estimation
+#'
+#' Internal and EXPERIMENTAL function
+#'
+#' @param X, observed series
+#' @param p, number of lags
+#' @param inn, innovation distribution
+#' @param control, list of control parameters for optim function
+#'
+#' @noRd
+estimMCML <- function(X, p, inn, control = list()) {
+    stopifnot(p==1)
+    stopifnot(inn == "poi")
+
+    if (is.null(control$init)){
+        YW <- estimMYW(X, p, inn = inn)
+        A0 <- YW$alphas[[1]]
+        lambda0 <- YW$lambdas
+        theta0 <- c(as.vector(A0), lambda0)
+    }else{
+        theta0 <- control$init
+    }
+
+    # starting parameter estimation via Yule-Walker
+    if(p == 1 & inn == "poi"){
+        opt <- optim(theta0, minar1_poi_ml, data = X, method = "BFGS", control = control) #, hessian = hessian)
+        theta_hat <- opt$par
+        A_hat <- matrix(theta_hat[1:(ncol(X)^2)], nrow = ncol(X))
+        lambda_hat <- theta_hat[(ncol(X)^2 + 1):length(theta_hat)]
+    }
+
+    OUT <- list("alphas" = A_hat,
+                "lambdas" = lambda_hat,
+                "meanX" = colMeans(X), "varX" = apply(X,2,var)
+                )
+    return(OUT)
+}
+
+
+#' CML estimation of MINAR(1) Poisson model
+#'
+#' This function performs maximum likelihood estimation for the MINAR(1) Poisson model.
+#'
+#' @param data the observed time series
+#' @param theta the parameters to be estimated
+#'
+#' @return the negative log-likelihood value
+#'
+#' @noRd
+minar1_poi_ml <- function(data, theta) {
+    # UNDER DEVELOPMENT
+}
 
 # example on the use of estimMYW
 # set.seed(123)

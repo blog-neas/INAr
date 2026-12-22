@@ -58,7 +58,9 @@ estimCLS <- function(X, p, inn) {
              finite and strictly greater than the estimated mean.")
     }
 
-    par <- getPAR(mINN, vINN, inn)
+    # momento terzo corretto
+    m3INN <- mean((res - mean(res))^3) - sum(alphas * (1 - alphas) * (1 - 2 * alphas) * lag_means)
+    par <- getPAR(mINN, vINN, m3INN, inn)
 
     # if(inn == "poi"){
     #     par <- c("lambda" = mINN)
@@ -81,14 +83,14 @@ estimCLS <- function(X, p, inn) {
     # }
 
 #     additional output:
-    r <- acf(X, plot = FALSE)$acf[2:(p+1)]
+    r <- acf(X, lag.max = p, plot = FALSE)$acf[2:(p+1)]
     R <- YW_cpp(r)
 
     OUT <- list("alphas" = alphas,
                 "par" = par,
                 "R" = R,
-                "meanX" = mean(X), "varX" = var(X)
-                # "meanINN" = mINN, "varINN" = vINN
+                "meanX" = mean(X), "varX" = var(X), "m3X" = mean((X-mean(X))^3),
+                "mINN" = mINN, "vINN" = vINN, "m3INN" = m3INN
                 )
     return(OUT)
 }

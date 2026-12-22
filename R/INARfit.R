@@ -25,12 +25,22 @@ INAR <- function(X, p, inn="poi", method = "CLS"){
 
     if(method == "YW"){
         est <- estimYW(X, p, inn = inn)
+        par_inn <- est[c("mINN", "vINN", "m3INN")]
     }else if(method == "CLS"){
         est <- estimCLS(X, p, inn = inn)
+        par_inn <- est[c("mINN", "vINN", "m3INN")]
     }else if(method == "CML"){
         est <- estimCML(X, p, inn = inn)
+        # al momento supporto solo POisson, quindi semplifico...
+        # ma un giorno dovrò implementare anche per altre distribuzioni, quindi meglio lasciare la struttura a lista
+        lambda_hat <- unname(est$par[1])
+        par_inn <- list("mINN" = lambda_hat, "vINN" = lambda_hat, "m3INN" = lambda_hat)
     }else if(method == "SP"){
         est <- estimSP(X, p, inn = inn)
+        # al momento supporto solo POisson, quindi semplifico...
+        # ma un giorno dovrò implementare anche per altre distribuzioni, quindi meglio lasciare la struttura a lista
+        lambda_hat <- unname(est$par[1])
+        par_inn <- list("mINN" = lambda_hat, "vINN" = lambda_hat, "m3INN" = lambda_hat)
     }else{
         stop('Specify a valid method. Available options: Yule-Walker "YW",
              Conditional Least Squares "CLS",
@@ -39,7 +49,6 @@ INAR <- function(X, p, inn="poi", method = "CLS"){
 
     a_hat <- est$alphas
     par_hat <- est$par
-    par_inn <- getMINN(list(alphas=a_hat,meanX=mean(X),varX=var(X), R = est$R), inn)
 
     # resid <- Xresid(X = X, alphas = a_hat, mINN = est$meanINN, vINN = est$varINN)
     # RMSE <- sqrt(mean(resid$resid^2,na.rm = TRUE))
@@ -60,8 +69,14 @@ INAR <- function(X, p, inn="poi", method = "CLS"){
         "fitted.values" = fitted,
         "data" = X,
         "inn" = inn,
+        # nuove stime, basate sui parametri stimati
         "mINN" = par_inn$mINN,
-        "vINN" = par_inn$vINN
+        "vINN" = par_inn$vINN,
+        "m3INN" = par_inn$m3INN
+        # vecchie stime, basate su la stima dei momenti della serie osservata
+        # "mINN" = par_inn$mINN,
+        # "vINN" = par_inn$vINN,
+        # "m3INN" = par_inn$m3INN
     )
     class(OUT) <- "INAR" # structure(OUT, class = "INAR")
     return(OUT)
@@ -86,42 +101,43 @@ getMINN <- function(est, inn){
     stopifnot(inn %in% info_inn$inn)
 
     alphas <- est$alphas
+    c_alphas <- alphas*(1-alphas)
+    X <- est$X
+    n <- length(X)
     mX <- est$meanX
     vX <- est$varX
+    m3X <- est$m3X # third moment: E((X-E(X))^3)
     R <- est$R
 
-    # innovation moments from X moments and alphas
-    # if(is.na(mINN)) mINN <- (1 - sum(alphas))*mX
-    # if(is.na(vINN)) vINN <- vX*(1 - sum(alphas^2)) - mX*sum(alphas*(1-alphas))
-    mINN <- (1 - sum(alphas))*mX
+
+    # caso degenere X = innovazioni
+    if(all(alphas == 0)) return(list("mINN" = mX, "vINN" = vX, "m3INN" = m3X))
+
+    stopifnot(n > length(alphas))
+
+    # first and second moments
     if(length(alphas) > 1){
-        vINN <- vX*(1 - t(alphas)%*%R%*%alphas) - mX*sum(alphas*(1-alphas))
+        q <- as.numeric(crossprod(alphas, R %*% alphas)) # = t(alphas)%*%R%*%alphas
+        covAB <- vX * as.numeric(crossprod(alphas, R %*% c_alphas))
     }else{
-        vINN <- vX*(1 - sum(alphas^2)) - mX*sum(alphas*(1-alphas))
+        q <- sum(alphas^2)
+        covAB <- vX * sum(alphas * c_alphas)
     }
 
-    # OLD
-    # if(inn == "poi"){
-    #     par <- c("lambda" = mINN)
-    # }else if(inn == "negbin"){
-    #     diffvarmu <- abs(vINN - mINN)
-    #     gamma <- (mINN^2)/diffvarmu
-    #     pi <- diffvarmu/vINN
-    #
-    #     par <- c("gamma" = gamma, "pi" = pi)
-    # }else if(inn == "genpoi"){
-    #     # CHECK
-    #     kappa <- 1 - sqrt(mINN/vINN)
-    #     lambda <- mINN*sqrt(mINN/vINN)
-    #
-    #     par <- c("lambda" = lambda, "kappa" = kappa)
-    # }else if(inn == "katz"){
-    #     # TO DO
-    # }else{
-    #     stop("Innovation distribution not implemented yet.")
-    # }
+    # third moment
+    tt <- seq.int(length(alphas) + 1L, n)
+    A <- numeric(length(tt))
 
-    OUT <- list("mINN" = mINN, "vINN" = vINN)
+    for (j in which(alphas != 0)) {
+        A <- A + alphas[j] * X[tt - j]
+    }
+    m3A <- mean((A - mean(A))^3)
+
+    mINN <- (1 - sum(alphas))*mX
+    vINN <- vX*(1 - q) - mX*sum(c_alphas)
+    m3INN <- m3X - m3A - 3 * covAB - mX * sum(c_alphas * (1 - 2 * alphas))
+
+    OUT <- list("mINN" = mINN, "vINN" = vINN, "m3INN" = m3INN)
     return(OUT)
 }
 
@@ -153,115 +169,117 @@ getMINN <- function(est, inn){
 #'   \insertAllCited{}
 #' @return A vector of parameter estimates.
 #' @noRd
-getPAR <- function(mINN, vINN, inn, eps = 1e-8) {
-    if(inn == "poi"){
-        par <- c("lambda" = mINN)
-    }else if(inn == "negbin") {
-        diffvarmu <- abs(vINN - mINN)
-        gamma <- (mINN^2)/diffvarmu
-        # pi <- diffvarmu/vINN
-        # gamma <- mINN^2/abs(vINN - mINN)
-        pi <- mINN/vINN
+getPAR <- function(mINN, vINN, m3INN, inn, eps = 1e-8) {
 
-        # p = mu/s2
-        # r = mu^2/ (s2 - mu)
-
-
-        par <- c("gamma" = gamma, "pi" = pi)
-    }else if(inn == "genpoi") {
-        kappa <- 1 - sqrt(mINN/vINN)
-        lambda <- mINN*sqrt(mINN/vINN)
-
-        par <- c("lambda" = lambda, "kappa" = kappa)
-    }else if(inn == "katz") {
-        #
-        if (mINN == 0) {
-            return(c(a = 0, b = 0))
-        }
-        if (vINN == 0) {
-            stop("A non-degenerate Katz distribution cannot have positive mean and zero variance.")
-        }
-
-        a <- mINN^2 / vINN
-        b <- 1 - mINN / vINN
-
-        if (b < 0) {
-            m_raw <- -a / b
-            m <- round(m_raw)
-
-            if (m < 1 || abs(m_raw - m) > tol) {
-                # Projection to the closest binomial-type Katz distribution.
-                #
-                # For Bin(m, p):
-                # mean = m p
-                # var  = m p (1 - p)
-                #
-                # Katz parameters:
-                # a = m p / (1 - p)
-                # b = -p / (1 - p)
-                #
-                # From moments:
-                # var / mean = 1 - p
-                # p = 1 - var / mean
-                #
-                # m = mean / p
-
-                p <- 1 - vINN / mINN
-                p <- min(max(p, tol), 1 - tol)
-
-                m <- max(1L, round(mINN / p))
-
-                p <- min(max(mINN / m, tol), 1 - tol)
-
-                a <- m * p / (1 - p)
-                b <- -p / (1 - p)
-            }
-        }
-
-        par <- c("a" = a, "b" = b)
-    }else if(inn == "zip"){
-        cvINN <- vINN/mINN
-        lambda <- cvINN + mINN - 1
-        # sigma = mixing parameter
-        sigma <- 1 - mINN/lambda
-
-        par <- c("lambda" = lambda, "sigma" = sigma)
-    }else if(inn == "zinb"){
-        # TO DO
-
-    }else if(inn == "dpoi"){
-        mu <- max(mINN, eps)
-        sigma <- max(vINN / mINN, eps)
-
-        par <- c("mu" = mu, "sigma" = sigma)
-    }else if (inn == "geom") {
-        # Geometrica con supporto {0,1,2,...}: mean = (1-pi)/pi
-        # Allora: pi = 1 / (1 + mean)
-        pi <- 1 / (1 + mINN)
-
-        par <- c("pi" = pi)
-    }else if (inn == "bin") {
-        # binomiale con supporto {0,1,...,n}: mean = n*pi
-        # Binomial(size, prob): mean = size*prob, variance = size*prob*(1-prob)
-        # From moments: prob = 1 - variance/mean, size = mean/prob.
-
-        if (vINN < 0 || vINN > mINN) {
-            stop("Binomial innovations require overdispersed data: estimated variance between 0 and the estimated mean.")
-        }
-
-        # For rbinom() size must be an integer.
-        # Moment estimates will generally not give an exact integer.
-        pi <- 1 - vINN / mINN
-        enne <- mINN / pi
-
-        # CORREZIONI:
-        # enne_adj <- max(1L, as.integer(round(mINN / pi)))
-        # # Refit prob after rounding size, keeping mean approximately equal.
-        # pi_adj <- min(max(mINN / enne_adj, 0), 1)
-
-        par <- c("n" = enne, "p" = pi)
-    }else{
-        stop("Innovation distribution not implemented yet.")
-    }
+    par <- getPAR_cpp(mINN, vINN, m3INN, inn, eps)
+    # if(inn == "poi"){
+    #     par <- c("lambda" = mINN)
+    # }else if(inn == "negbin") {
+    #     diffvarmu <- abs(vINN - mINN)
+    #     gamma <- (mINN^2)/diffvarmu
+    #     # pi <- diffvarmu/vINN
+    #     # gamma <- mINN^2/abs(vINN - mINN)
+    #     pi <- mINN/vINN
+    #
+    #     # p = mu/s2
+    #     # r = mu^2/ (s2 - mu)
+    #
+    #
+    #     par <- c("gamma" = gamma, "pi" = pi)
+    # }else if(inn == "genpoi") {
+    #     kappa <- 1 - sqrt(mINN/vINN)
+    #     lambda <- mINN*sqrt(mINN/vINN)
+    #
+    #     par <- c("lambda" = lambda, "kappa" = kappa)
+    # }else if(inn == "katz") {
+    #     #
+    #     if (mINN == 0) {
+    #         return(c(a = 0, b = 0))
+    #     }
+    #     if (vINN == 0) {
+    #         stop("A non-degenerate Katz distribution cannot have positive mean and zero variance.")
+    #     }
+    #
+    #     a <- mINN^2 / vINN
+    #     b <- 1 - mINN / vINN
+    #
+    #     if (b < 0) {
+    #         m_raw <- -a / b
+    #         m <- round(m_raw)
+    #
+    #         if (m < 1 || abs(m_raw - m) > tol) {
+    #             # Projection to the closest binomial-type Katz distribution.
+    #             #
+    #             # For Bin(m, p):
+    #             # mean = m p
+    #             # var  = m p (1 - p)
+    #             #
+    #             # Katz parameters:
+    #             # a = m p / (1 - p)
+    #             # b = -p / (1 - p)
+    #             #
+    #             # From moments:
+    #             # var / mean = 1 - p
+    #             # p = 1 - var / mean
+    #             #
+    #             # m = mean / p
+    #
+    #             p <- 1 - vINN / mINN
+    #             p <- min(max(p, tol), 1 - tol)
+    #
+    #             m <- max(1L, round(mINN / p))
+    #
+    #             p <- min(max(mINN / m, tol), 1 - tol)
+    #
+    #             a <- m * p / (1 - p)
+    #             b <- -p / (1 - p)
+    #         }
+    #     }
+    #
+    #     par <- c("a" = a, "b" = b)
+    # }else if(inn == "zip"){
+    #     cvINN <- vINN/mINN
+    #     lambda <- cvINN + mINN - 1
+    #     # sigma = mixing parameter
+    #     sigma <- 1 - mINN/lambda
+    #
+    #     par <- c("lambda" = lambda, "sigma" = sigma)
+    # }else if(inn == "zinb"){
+    #     # TO DO
+    #
+    # }else if(inn == "dpoi"){
+    #     mu <- max(mINN, eps)
+    #     sigma <- max(vINN / mINN, eps)
+    #
+    #     par <- c("mu" = mu, "sigma" = sigma)
+    # }else if (inn == "geom") {
+    #     # Geometrica con supporto {0,1,2,...}: mean = (1-pi)/pi
+    #     # Allora: pi = 1 / (1 + mean)
+    #     pi <- 1 / (1 + mINN)
+    #
+    #     par <- c("pi" = pi)
+    # }else if (inn == "bin") {
+    #     # binomiale con supporto {0,1,...,n}: mean = n*pi
+    #     # Binomial(size, prob): mean = size*prob, variance = size*prob*(1-prob)
+    #     # From moments: prob = 1 - variance/mean, size = mean/prob.
+    #
+    #     if (vINN < 0 || vINN > mINN) {
+    #         stop("Binomial innovations require overdispersed data: estimated variance between 0 and the estimated mean.")
+    #     }
+    #
+    #     # For rbinom() size must be an integer.
+    #     # Moment estimates will generally not give an exact integer.
+    #     pi <- 1 - vINN / mINN
+    #     enne <- mINN / pi
+    #
+    #     # CORREZIONI:
+    #     # enne_adj <- max(1L, as.integer(round(mINN / pi)))
+    #     # # Refit prob after rounding size, keeping mean approximately equal.
+    #     # pi_adj <- min(max(mINN / enne_adj, 0), 1)
+    #
+    #     par <- c("n" = enne, "p" = pi)
+    # }else{
+    #     stop("Innovation distribution not implemented yet.")
+    # }
     return(par)
 }

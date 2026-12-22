@@ -42,7 +42,7 @@
 #'   \insertAllCited{}
 #' @return A number.
 #' @importFrom stats rpois rgeom rnorm runif rbinom rnbinom
-#' @importFrom gamlss.dist rDPO rZIP rZINBF
+#' @importFrom gamlss.dist rDPO rZIP rZINBI
 #' @importFrom skellam rskellam
 #' @importFrom HMMpa rgenpois
 #' @importFrom VGAM ryules
@@ -91,46 +91,26 @@ genINAR <- function(n, a, par = NULL, inn="poi", custominn = NULL, burnout=500){
         stopifnot(length(par)==2)
 
         l_ <- unname(par[1])
-        sig_ <- unname(par[2])
+        sig_ <- unname(par[2]) # mixing parameter
 
         # gamlss.dist::rZIP
         resid_ <- rZIP(s, mu = l_, sigma = sig_)
     }else if(inn == "zinb"){
-        stopifnot(length(par)==2)
+        stopifnot(length(par)==3)
 
+        # gamlss usa differente riparametrizzazione per nebgin risp a rnbinom
         g_ <- unname(par[1]) # size, gamma
         p_ <- unname(par[2]) # prob successo
+        nu_ <- unname(par[3]) # mixing parameter
 
-        # gamlss.dist::rZINBF
-        # CONTROLLARE SE FUNZIONA BENE, PERCHÉ NON È DOCUMENTATA SE GENERA
-        # DATI SEGUENDO LA STESSA PMF DELLA rnbinom !!!!
-        # in particolare: capire come impostare i parametri della generatrice
-        resid_ <- rZINBF(s, mu = g_, sigma = p_)
+        mu_ <- (1/p_ - 1)*g_
+        sigma_ <- 1/g_
+
+        # gamlss.dist::rZINBI
+        resid_ <- rZINBI(s, mu = mu_, sigma = sigma_, nu = nu_)
     }
-    # else if(inn == "bimodal_poisson"){
-    #     stopifnot(length(par)==3)
-    #
-    #     lam1_ <- unname(par[1])
-    #     lam2_ <- unname(par[2])
-    #     mixp_ <- unname(par[3])
-    #
-    #     u_rand <- runif(s)
-    #
-    #     sel <- u_rand < mixp_
-    #     resid_[sel] <- rpois(sum(sel),lam1_)
-    #     resid_[!sel] <- rpois(sum(!sel),lam2_)
-    # }
     else if(inn == "negbin"){
         stopifnot(length(par) == 2)
-
-        # # VECCHIA PARAMETRIZZAZIONE, CON GAMMA E BETA
-        # g_ <- unname(par[1]) # size, gamma
-        # b_ <- unname(par[2]) # transf. prob, beta
-        #
-        # p.compl_ <- b_/(1+b_)
-        # # dato che rnbinom prende le prob. invertite uso il complemento ad 1
-        # # della vera formula, che sarebbe: p_ <- 1/(1+b_)
-        # resid_ <- rnbinom(s,g_,p.compl_
 
         g_ <- unname(par[1]) # size, gamma
         p_ <- unname(par[2]) # prob successo
@@ -150,13 +130,6 @@ genINAR <- function(n, a, par = NULL, inn="poi", custominn = NULL, burnout=500){
 
         resid_ <- rgeom(s, pi_)
     }
-    # else if(inn == "disc_unif"){
-    #     stopifnot(length(par) == 1)
-    #
-    #     max_ <- unname(par[1])
-    #
-    #     resid_ <- sample(0:max_,s,replace = TRUE)
-    # }
     else if(inn == "bin"){
         stopifnot(length(par) == 2)
 

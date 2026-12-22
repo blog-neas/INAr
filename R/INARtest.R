@@ -1,7 +1,7 @@
 #' Perform Sun-McCabe INAR(1) tests.
 #'
 #' @param X vector, the observed series of counts.
-#' @param inn character, the innovation distribution to be used in the test. The options are "poi", "negbin" and "genpoi".
+#' @param scoretype character, the score test specification to be used in the test. The options are "poi", "negbin", "genpoi" and "katz".
 #' @param B integer, the number of bootstrap samples to be generated. The default value is 0, corresponding to no bootstrap samples.
 #' @param method character, the type of test to be performed, the alternatives are "par" or "semipar".
 #' @param saveboot logical, if TRUE the bootstrap replicates are saved in the output object (only if B > 0).
@@ -18,26 +18,26 @@
 #' # SMCtest(X = rpois(100,2), type = "semiparametric", B = 0)
 #'
 #' @export
-SMCtest <- function(X, inn = "poi", B = 0, method = NA, saveboot = FALSE){
+SMCtest <- function(X, scoretype = "poi", B = 0, method = NA, saveboot = FALSE){
     if(!all(X == as.integer(X))) X <- as.integer(X)
     if(!is.integer(B)) B <- as.integer(B)
 
-    stopifnot(inn %in% info_inn$inn, B >= 0)
+    stopifnot(scoretype %in% info_inn$inn, B >= 0)
     stopifnot(is.na(method) | method %in% c("par","semipar"))
     if(B > 0 & is.na(method)) stop("Specify the method: 'par' or 'semipar'")
     stopifnot(all(X == as.integer(X)), !all(X == X[1]), is.integer(B))
-    if(inn == "negbin" & var(X) <= mean(X)){
+    if(scoretype == "negbin" & var(X) <= mean(X)){
         stop("Underdispersion detected: Negative Binomial test not applicable (var <= mean).\n Try switching to generalized Poisson distribution.");
     }
 
     OUT <- get_info(list(
         test = "smc",
-        inn = inn,
+        inn = scoretype,
         method = method,
         B = B
     ))
 
-    if(B > 0 & method == "par" & !OUT$check) stop(paste("The selected innovation distribution (",inn,") is not available for the parametric SMC bootstrap test",sep=""))
+    if(B > 0 & method == "par" & !OUT$check) stop(paste("The selected innovation distribution (",scoretype,") is not available for the parametric SMC bootstrap test",sep=""))
     OUT$data.name = deparse1(substitute(X)) # deparse(args(X))
 
     smc_est <- SMC_Cpp(X, OUT$inn_num)
@@ -54,9 +54,17 @@ SMCtest <- function(X, inn = "poi", B = 0, method = NA, saveboot = FALSE){
             stop("Specify a correct test type: 'par' or 'semipar'")
         }
 
-        # add Boot results to OUT
+
+        # DA CAMBIARE SIA QUI CHE IN PRINT
         OUT$statistic.boot <- c(Sb = mean(smc_boot))
-        OUT$p.value.boot <- mean(abs(smc_boot) > abs(smc_est[1]), na.rm = TRUE)
+        # Boot diagnostic
+        # OUT$mean.boot <- c(mean_Sb = mean(smc_boot))
+        # OUT$sd.boot <- c(sd_Sb = sd(smc_boot))
+
+        # OUT$p.value.boot <- mean(abs(smc_boot) > abs(smc_est[1]), na.rm = TRUE)
+        OUT$p.value.boot <- (1 + sum(smc_boot >= smc_est[1]))/(length(smc_boot) + 1)
+
+        # add Boot results to OUT
         if(saveboot) OUT$bootvec <- smc_boot
     }
 
@@ -237,6 +245,7 @@ ZIDItest <- function(X, type = "pv"){
 
 
 #' Poissonity test for the presence of P-INAR(1) models based on the comparison of the  parametric and semiparametric bootstrap distributions of the SMC statistic.
+#' Experimental function, the test statistic is not well-posed, TO DO FROM SCRATCH!
 #'
 #' @param X vector, a series.
 #' @param B1 integer, the number of bootstrap samples to be generated in the first step of the test.
@@ -346,9 +355,17 @@ HMCtest <- function(X, B = 0, saveboot = FALSE){
     if(B > 0){
         hmc_boot <- HMC_BOOT_Cpp(X, B)
 
-        # add Boot results to OUT
+
+        # DA CAMBIARE SIA QUI CHE IN PRINT
         OUT$statistic.boot <- c(Sb = mean(hmc_boot))
-        OUT$p.value.boot <- mean(abs(hmc_boot) > abs(hmc_est[1]), na.rm = TRUE)
+        # Boot diagnostic
+        # OUT$mean.boot <- c(mean_Sb = mean(hmc_boot))
+        # OUT$sd.boot <- c(sd_Sb = sd(hmc_boot))
+
+        # OUT$p.value.boot <- mean(abs(hmc_boot) > abs(hmc_est[1]), na.rm = TRUE)
+        OUT$p.value.boot <- (1 + sum(hmc_boot >= hmc_est[1]))/(length(hmc_boot) + 1)
+
+        # add Boot results to OUT
         if(saveboot) OUT$bootvec <- hmc_boot
     }
 

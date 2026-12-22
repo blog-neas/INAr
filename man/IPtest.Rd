@@ -2,7 +2,8 @@
 % Please edit documentation in R/INARtest.R
 \name{IPtest}
 \alias{IPtest}
-\title{Poissonity test for the presence of P-INAR(1) models based on the comparison of the  parametric and semiparametric bootstrap distributions of the SMC statistic.}
+\title{Poissonity test for the presence of P-INAR(1) models based on the comparison of the  parametric and semiparametric bootstrap distributions of the SMC statistic.
+Experimental function, the test statistic is not well-posed, TO DO FROM SCRATCH!}
 \usage{
 IPtest(X, B1 = 399, B2 = 399, inn = "poi", saveboot = FALSE)
 }
@@ -22,6 +23,7 @@ IPtest(X, B1 = 399, B2 = 399, inn = "poi", saveboot = FALSE)
 }
 \description{
 Poissonity test for the presence of P-INAR(1) models based on the comparison of the  parametric and semiparametric bootstrap distributions of the SMC statistic.
+Experimental function, the test statistic is not well-posed, TO DO FROM SCRATCH!
 }
 \details{
 This function performs the Sun-McCabe (SMC) test for the presence of P-INAR(1) models.

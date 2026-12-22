@@ -54,7 +54,7 @@ devtools::install_github("blog-neas/INAr", ref = "devel")
 The INAr package will provide functions for the generation, estimation and test INAR(p) processes with different types of innovations. 
 Some functionalities are already available, while others are planned for the future develpoments. In particular, the main steps are listed below:
 
-1. **Generation of INAR(p) processes** 
+1. **Generation of INAR(p) processes** `genINAR` 
 
 - [x] Generation of INAR(p) process with different innovations
 	- [x] Poisson, Negative Binomial, Geometric, Binomial
@@ -63,7 +63,7 @@ Some functionalities are already available, while others are planned for the fut
 	- [ ] other innovations (Good, Double Poisson, ZINB, ...)
 - [x] Include the possibility to use custom innovations
 
-2. **Estimation of INAR(p) processes**
+2. **Estimation of INAR(p) processes** `INAR`
 
 - [ ] CML estimation of INAR(p) processes
 	- [x] with p = 1 and Poisson innovations
@@ -101,9 +101,14 @@ Some functionalities are already available, while others are planned for the fut
 4. **Visualization and summary of INAR(p) models**
 
 - [ ] Visualization
-	- [ ] Summary
-	- [ ] Fitted values
+	- [ ] Summary of an INAR model object
+	- [x] Print test results of an INARtest object
+	- [x] Print predicted values of an INARforecast object
+	- [x] Fitted values of an INAR model object
 	- [ ] Plotting
+	    - [ ] acf and pacf of an INAR model object
+	    - [ ] Plotting of an INARtest object
+	    - [ ] Plotting of an INARforecast object 
 
 
 #### Secondary Steps

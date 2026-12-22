@@ -1,6 +1,28 @@
+# INAr 0.4.0
+
+* [LP] Moved `dkatz()`, `pkatz()`, `qkatz()` and `rkatz()` to an Rcpp implementation while retaining their R interfaces. Improved handling of the Poisson, finite-support and degenerate cases.
+
+* [LP] Added a Katz innovation branch to the parametric SMC bootstrap backend.
+
+* [LP] Added `getPAR_cpp()` and updated the R `getPAR()` wrapper to convert innovation moments into distribution parameters. ZINB parameter estimation uses the mean, variance and third central moment, with checks for admissible parameter estimates.
+
+* [LP] Added ZINB simulation code to `genINAR()` using `gamlss.dist::rZINBI()`, with conversion from size, success probability and zero-inflation parameters.
+
+* [LP] YW and CLS now are able to estimate the parameters of INAR(p) models with Katz, Geometric, Binomial, Double Poisson, ZIP and ZINB innovations
+
+* [LP] Extended the moment calculations used by YW and CLS fitting:
+    * `getMINN()` now returns a third central innovation moment; its current formula applies when at most one autoregressive lag is active.
+    * CLS estimates the third central innovation moment from conditional residuals, correcting for the contribution of binomial thinning.
+    * YW now requests the autocorrelation lags required by the specified model order.
+
+* [LP] Updated the C++ declarations and bootstrap calls to `getPAR_cpp()` to include the third-moment argument, resolving a missing-symbol error when loading the package.
+
+* [LP] ZINB innovations are now available, with YW and CLS estimation procedures available for INAR(p) models with ZINB innovations.
+
+
 # INAR 0.3.8
 
-* [LP] Now it is possible to generate INAR(p) processes with ZIP innoations and estimate model parameters by using the YW or CLS procedures.
+* [LP] Now it is possible to generate INAR(p) processes with ZIP innovations and estimate model parameters by using the YW or CLS procedures.
 
 * [LP] Still working on the same implementation for ZINB INAR(p) models.
 

@@ -373,14 +373,14 @@ print.INARforecast <- function(x, ...) {
 plot.INAR <- function (x, ...){
 
     data <- x$data
-    df <- data.frame(time = length(data), value = data) # , resid = data$residuals, stdresid = data$stdresiduals)
+    df <- data.frame(time = seq_along(data), value = data) # , resid = data$residuals, stdresid = data$stdresiduals)
 
     gg1 <- ggplot(mapping = aes(x=df$time, y=df$value)) +
         geom_line(color = "darkorange", linewidth = 1) +
         labs(x = "Time",
              y = NULL)
 
-    gg1
+    print(gg1)
 
     # gg2 <- ggacf(df$value, lag.max = 20)
     # gg3 <- ggpacf(df$value, lag.max = 20)

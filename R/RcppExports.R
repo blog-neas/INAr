@@ -156,11 +156,39 @@ MINARp_gen_cpp <- function(resid, A) {
     .Call('_INAr_MINARp_gen_cpp', PACKAGE = 'INAr', resid, A)
 }
 
+getKatzParameters <- function(mINN, vINN, tol = 1e-10) {
+    .Call('_INAr_getKatzParameters', PACKAGE = 'INAr', mINN, vINN, tol)
+}
+
+getPAR_cpp <- function(mINN, vINN, m3INN, inn, tol = 1e-10) {
+    .Call('_INAr_getPAR_cpp', PACKAGE = 'INAr', mINN, vINN, m3INN, inn, tol)
+}
+
 inar1_poi_loglik_cpp <- function(x, alpha, lambda) {
     .Call('_INAr_inar1_poi_loglik_cpp', PACKAGE = 'INAr', x, alpha, lambda)
 }
 
 saddle_nll_cpp <- function(x, alpha, lambda) {
     .Call('_INAr_saddle_nll_cpp', PACKAGE = 'INAr', x, alpha, lambda)
+}
+
+check_katz_par_cpp <- function(a, b, tol = 1e-10) {
+    .Call('_INAr_check_katz_par_cpp', PACKAGE = 'INAr', a, b, tol)
+}
+
+dkatz_cpp <- function(x, a, b, log = FALSE, tol = 1e-10) {
+    .Call('_INAr_dkatz_cpp', PACKAGE = 'INAr', x, a, b, log, tol)
+}
+
+pkatz_cpp <- function(q, a, b, lower_tail = TRUE, log_p = FALSE, tol = 1e-10) {
+    .Call('_INAr_pkatz_cpp', PACKAGE = 'INAr', q, a, b, lower_tail, log_p, tol)
+}
+
+qkatz_cpp <- function(p, a, b, lower_tail = TRUE, log_p = FALSE, tol = 1e-10) {
+    .Call('_INAr_qkatz_cpp', PACKAGE = 'INAr', p, a, b, lower_tail, log_p, tol)
+}
+
+rkatz_cpp <- function(n, a, b, tol = 1e-10) {
+    .Call('_INAr_rkatz_cpp', PACKAGE = 'INAr', n, a, b, tol)
 }
 

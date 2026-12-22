@@ -1,5 +1,4 @@
 
-
 #' ACF plot for INAR data
 #'
 #' @description
@@ -74,4 +73,3 @@ ggpacf <- function(x, lag.max = NULL, plot = TRUE, ...)
         return(object)
     }
 }
-

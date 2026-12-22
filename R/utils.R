@@ -13,11 +13,11 @@
 #' @keywords internal
 #' @noRd
 info_inn <- data.frame(
-    inn = c("poi", "negbin", "genpoi", "katz","geom","bin","dpoi","zip","none"),
-    inn_name = c("Poisson", "Negative Binomial", "Generalized Poisson", "Katz","Geometric","Binomial","Double Poisson","Zero-Inflated Poisson","none"),
-    inn_num = c(1,2,3,4,5,6,7,8,NA),
-    smc = c(TRUE, TRUE, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE, NA),
-    hmc = c(FALSE, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE, NA)
+    inn = c("poi", "negbin", "genpoi", "katz","geom","bin","dpoi","zip","zinb","none"),
+    inn_name = c("Poisson", "Negative Binomial", "Generalized Poisson", "Katz","Geometric","Binomial","Double Poisson","Zero-Inflated Poisson","Zero-Inflated Binomial","none"),
+    inn_num = c(1,2,3,4,5,6,7,8,9,NA),
+    smc = c(TRUE, TRUE, TRUE, TRUE, FALSE, FALSE, FALSE, FALSE, FALSE, NA),
+    hmc = c(FALSE, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE, NA)
 )
 # usethis::use_data(info_inn, internal = TRUE)
 

@@ -1,0 +1,316 @@
+ESITO DELLA VERIFICA LOCALE - INAr
+=================================
+Data: 2026-11-12
+Pacchetto: 0.3.8
+Ambiente: R version 4.5.2 (2025-10-31) - x86_64-pc-linux-gnu
+Compilazione/installazione: completata in una copia privata sotto /tmp.
+Esecuzione: testthat::test_dir sulla cartella tests originale, contro
+la versione installata dalla copia dei sorgenti correnti.
+Nessuna modifica ai file del pacchetto esterni a tests.
+
+Blocchi test_that eseguiti: 78
+Asserzioni superate: 535
+Asserzioni fallite: 49
+Errori che hanno interrotto un caso di test: 4
+Warning: 1
+Test saltati: 0
+Durata della suite: 16.9 secondi
+
+Il risultato complessivo e NEGATIVO. Le asserzioni fallite non sono
+49 bug distinti: piu controlli possono segnalare lo stesso difetto.
+Gli errori indicano eccezioni del pacchetto su casi che dovrebbero essere
+supportati. I warning non sono stati soppressi per rendere verde la suite.
+Il limite di dettagli del reporter non ha fermato l'esecuzione: tutti i
+blocchi elencati sono stati eseguiti. L'unico timeout e il caso GP con
+media 1e9; il worker e stato terminato dopo il budget di 15 secondi.
+
+RIEPILOGO PER FILE
+-----------------
+                               file passed failed error warning
+                    test-forecast.R     19      4     0       0
+ test-INAR1_different_innovations.R     92      5     1       0
+                     test-INARfit.R     68      7     0       1
+                   test-INARtests.R     75     24     2       0
+                    test-katz-cpp.R    206      0     0       0
+                 test-likelihoods.R      3      2     0       0
+                       test-MINAR.R     12      1     1       0
+                     test-moments.R     28      4     0       0
+                  test-SMC-genpoi.R     10      1     0       0
+               test-visualization.R     22      1     0       0
+
+CRITICITA PRINCIPALI DA RISOLVERE NEI SORGENTI
+-------------------------------------------
+1. Registro delle innovazioni: ZINB non e raggiungibile da genINAR;
+   il dispatcher pubblico SMC rifiuta il bootstrap parametrico GP/Katz.
+   Allineare il registro effettivamente caricato ai rami implementati.
+2. Bootstrap NB semiparametrico: produce repliche e p-value non finiti.
+   Rigenerare il campione a ogni tentativo non valido, limitare i tentativi
+   e segnalare esplicitamente un fallimento; non usare NA nel p-value.
+3. Score GP: con molti zeri alcuni logaritmi non sono definiti e si
+   ottiene NaN. Gestire esplicitamente il caso x=0 nel rapporto di PMF.
+4. GP con media elevata: inversione troppo costosa, nessun arresto entro
+   il budget operativo. Prevedere un algoritmo piu efficiente oppure
+   un limite interno e un errore esplicito, con check degli interrupt.
+5. CDF empirica: abscum e relcum non coincidono con i riferimenti R
+   per dati non ordinati e griglie sparse. Il codice usa lower_bound su
+   dati non ordinati e accede a relcum[i-1] anche per i=0: da correggere.
+6. Likelihood Poisson: alpha=0 restituisce -Inf invece della likelihood
+   di innovazioni indipendenti. Gestire i termini al bordo in scala log.
+   La penalita SP negativa puo inoltre favorire un fallimento numerico.
+7. Stima: i fitted CLS/CML/SP non usano esattamente la lambda riportata;
+   INAR ricalcola la media innovazioni con un altro criterio.
+   Decidere un criterio coerente per par, mINN e fitted.
+   CLS con p=35 produce momenti mancanti: specificare lag.max=p in acf.
+   YW negativo e CLS esplosivo restituiscono thinning non ammissibile:
+   imporre vincoli coerenti oppure rifiutare esplicitamente la stima.
+8. Domini degli input: conteggi frazionari/negativi nei test, B negativo
+   in HMC, dimensioni e burnout in generazione, forma del DGP custom e
+   argomenti forecast non vengono sempre verificati prima del calcolo.
+   Rifiutare input non validi prima di conversioni implicite e chiamate C++.
+   SMC deve anche rifiutare famiglie senza uno score implementato.
+9. Conversione dei momenti: getPAR accetta alcuni momenti impossibili
+   per binomiale, ZIP, GP e NB a media zero/varianza positiva.
+   Aggiungere controlli coerenti con il dominio della famiglia scelta.
+10. Forecast NB: le simulazioni usano innovazioni Poisson. Implementare
+    la famiglia richiesta oppure dichiararla non supportata.
+11. MINAR: m=1 perde la dimensione matrice; usare drop=FALSE.
+    Le lambda YW non rispettano la direzione dei coefficienti del
+    generatore: uniformare la convenzione e le trasposte.
+12. plot.INAR non disegna nulla e non restituisce un ggplot utilizzabile.
+    Stampare o restituire il grafico e correggere la sequenza temporale.
+13. IPtest sperimentale su dati costanti restituisce statistiche/p-value
+    non finiti. Rifiutare il caso o implementare una gestione ben definita.
+
+CONTROLLI CHE SUPERANO LE VERIFICHE PREDISPOSTE
+-------------------------------------------
+Le funzioni Katz passano tutti i 206 controlli gia presenti. Passano anche
+i nuovi riferimenti per getMINN (incluso il terzo momento e H0), il recupero
+dei parametri ZINB da tre momenti teorici, thinning uni/multivariato,
+molti casi ordinari di stima, le ricorsioni di previsione della media,
+le simulazioni Poisson e i grafici density/ECDF dei bootstrap.
+I p-value bootstrap SMC Poisson e HMC superano i controlli sulla coda
+destra con correzione +1; bootvec e confrontato con il risultato nativo.
+Questi esiti riguardano i casi verificati, non una certificazione generale.
+
+DETTAGLI DEI CASI CON FAIL, ERROR O WARNING
+----------------------------------------
+
+test-forecast.R :: non-Poisson forecasts use the specified law or explicitly reject it
+  [FAIL] Expected `abs(unname(result$upper) - expected) <= 1` to be TRUE.
+    Differences:
+    `actual`:   FALSE
+    `expected`: TRUE 
+
+test-forecast.R :: forecast input domains are checked without truncating horizons
+  [FAIL] Expected `predict(model, n.ahead = 1.5)` to throw a error.
+    
+  [FAIL] Expected `predict(model, type = "bootstrap", B = 2.5)` to throw a error.
+    
+  [FAIL] Expected `predict(model, type = "bootstrap", level = -0.1, B = 9)` to throw a error.
+    
+
+test-INAR1_different_innovations.R :: generation returns valid counts for zinb
+  [ERROR] Error in `genINAR(80, a = 0, par = generation_cases[[innovation]], inn = innovation, burnout = 10)`: (inn %in% info_inn$inn & !is.null(par)) | inn == "custom" is not TRUE
+    
+
+test-INAR1_different_innovations.R :: custom innovations must have exactly the requested vector shape
+  [FAIL] Expected `genINAR(...)` to throw a error.
+    
+  [FAIL] Expected `genINAR(...)` to throw a error.
+    
+
+test-INAR1_different_innovations.R :: generation rejects invalid lengths and thinning coefficients
+  [FAIL] Expected `genINAR(n, 0, 2, burnout = 0)` to throw a error.
+    
+  [FAIL] Expected `genINAR(n, 0, 2, burnout = 0)` to throw a error.
+    
+  [FAIL] Expected `genINAR(10, 0, 2, burnout = -1)` to throw a error.
+    
+
+test-INARfit.R :: CLS fits a Poisson INAR1 with admissible parameters
+  [FAIL] Expected `unname(fit$fitted.values[-1])` to equal `expected`.
+    Differences:
+         actual | expected                  
+     [1] 2.4403 - 2.4414   [1]              
+     [2] 2.4403 - 2.4414   [2]              
+     [3] 2.8317 - 2.8328   [3]              
+     [4] 4.3972 - 4.3984   [4]              
+
+test-INARfit.R :: CML fits a Poisson INAR1 with admissible parameters
+  [FAIL] Expected `unname(fit$fitted.values[-1])` to equal `expected`.
+    Differences:
+         actual | expected                  
+     [1] 2.4560 - 2.4571   [1]              
+     [2] 2.4560 - 2.4571   [2]              
+     [3] 2.8407 - 2.8418   [3]              
+     [4] 4.3797 - 4.3809   [4]              
+
+test-INARfit.R :: SP fits a Poisson INAR1 with admissible parameters
+  [FAIL] Expected `unname(fit$fitted.values[-1])` to equal `expected`.
+    Differences:
+         actual | expected                  
+     [1] 2.5040 - 2.5051   [1]              
+     [2] 2.5040 - 2.5051   [2]              
+     [3] 2.8685 - 2.8696   [3]              
+     [4] 4.3263 - 4.3274   [4]              
+
+test-INARfit.R :: model orders above the default ACF limit do not introduce missing moments
+  [FAIL] Expected `all(is.finite(c(fit$mINN, fit$vINN, fit$m3INN)))` to be TRUE.
+    Differences:
+    `actual`:   FALSE
+    `expected`: TRUE 
+
+test-INARfit.R :: negative dependence cannot become negative binomial thinning
+  [FAIL] Expected `all(result$alphas >= 0) && sum(result$alphas) < 1` to be TRUE.
+    Differences:
+    `actual`:   FALSE
+    `expected`: TRUE 
+
+test-INARfit.R :: explosive CLS estimates are constrained or explicitly rejected
+  [WARNING] NaNs produced
+    
+  [FAIL] Expected `all(result$alphas >= 0) && sum(result$alphas) < 1` to be TRUE.
+    Differences:
+    `actual`:   FALSE
+    `expected`: TRUE 
+  [FAIL] Expected `result$mINN >= 0 && result$vINN >= 0` to be TRUE.
+    Differences:
+    `actual`:   FALSE
+    `expected`: TRUE 
+
+test-INARtests.R :: GP score handles zero counts without evaluating invalid logarithms
+  [FAIL] Expected `all(is.finite(actual))` to be TRUE.
+    Differences:
+    `actual`:   FALSE
+    `expected`: TRUE 
+  [FAIL] Expected `actual[1]` to equal `expected`.
+    Differences:
+      `actual`: NaN
+    `expected`: 0.0
+
+test-INARtests.R :: the public parametric SMC dispatcher reaches genpoi
+  [ERROR] Error in `SMCtest(x, inn = innovation, method = "par", B = 9, saveboot = TRUE)`: The selected innovation distribution (genpoi) is not available for the parametric SMC bootstrap test
+    
+
+test-INARtests.R :: the public parametric SMC dispatcher reaches katz
+  [ERROR] Error in `SMCtest(x, inn = innovation, method = "par", B = 9, saveboot = TRUE)`: The selected innovation distribution (katz) is not available for the parametric SMC bootstrap test
+    
+
+test-INARtests.R :: undefined NB bootstrap statistics are not silently used in a p-value
+  [FAIL] Expected `all(is.finite(result$bootvec))` to be TRUE.
+    Differences:
+    `actual`:   FALSE
+    `expected`: TRUE 
+  [FAIL] Expected `is.finite(result$p.value.boot)` to be TRUE.
+    Differences:
+    `actual`:   FALSE
+    `expected`: TRUE 
+
+test-INARtests.R :: test functions reject fractional and negative observations
+  [FAIL] Expected `fun(c(0, 1, 2.5, 1, 0))` to throw a error.
+    
+  [FAIL] Expected `fun(c(-1, 0, 1, 2, 1))` to throw a error.
+    
+  [FAIL] Expected `fun(c(0, 1, 2.5, 1, 0))` to throw a error.
+    
+  [FAIL] Expected `fun(c(-1, 0, 1, 2, 1))` to throw a error.
+    
+  [FAIL] Expected `fun(c(0, 1, 2.5, 1, 0))` to throw a error.
+    
+  [FAIL] Expected `fun(c(-1, 0, 1, 2, 1))` to throw a error.
+    
+  [FAIL] Expected `fun(c(0, 1, 2.5, 1, 0))` to throw a error.
+    
+  [FAIL] Expected `fun(c(-1, 0, 1, 2, 1))` to throw a error.
+    
+  [FAIL] Expected `fun(c(0, 1, 2.5, 1, 0))` to throw a error.
+    
+  [FAIL] Expected `fun(c(-1, 0, 1, 2, 1))` to throw a error.
+    
+  [FAIL] Expected `HMCtest(rep(0:3, 10), B = -1)` to throw a error.
+    
+
+test-INARtests.R :: SMC rejects innovations with no implemented score
+  [FAIL] Expected `SMCtest(rep(0:3, 10), inn = innovation)` to throw a error.
+    
+  [FAIL] Expected `SMCtest(rep(0:3, 10), inn = innovation)` to throw a error.
+    
+  [FAIL] Expected `SMCtest(rep(0:3, 10), inn = innovation)` to throw a error.
+    
+  [FAIL] Expected `SMCtest(rep(0:3, 10), inn = innovation)` to throw a error.
+    
+
+test-INARtests.R :: the empirical CDF agrees with stats even on a sparse evaluation grid
+  [FAIL] Expected `actual$abscum` to equal `vapply(at, function(z) sum(x <= z), integer(1))`.
+    Differences:
+      `actual`: 0 0 4 5
+    `expected`: 0 1 4 6
+  [FAIL] Expected `actual$relcum` to equal `(stats::ecdf(x))(at)`.
+    Differences:
+      `actual`: 0.00 0.17 0.50 0.67
+    `expected`: 0.00 0.17 0.67 1.00
+
+test-INARtests.R :: experimental IPtest handles constant inputs within a bounded time
+  [FAIL] Expected `is.finite(unname(x$statistic))` to be TRUE.
+    Differences:
+    `actual`:   FALSE
+    `expected`: TRUE 
+  [FAIL] Expected `is.finite(x$p.value) && x$p.value >= 0 && x$p.value <= 1` to be TRUE.
+    Differences:
+    `actual`:   FALSE
+    `expected`: TRUE 
+  [FAIL] Expected `... && ...` to be TRUE.
+    Differences:
+    `actual`:   FALSE
+    `expected`: TRUE 
+
+test-likelihoods.R :: the independent Poisson likelihood is valid at alpha zero
+  [FAIL] Expected `inar_internal("inar1_poi_loglik_cpp")(x, 0, 2)` to equal `expected`.
+    Differences:
+      `actual`: -Inf
+    `expected`: -6.3
+
+test-likelihoods.R :: SP numerical failures do not become attractive negative penalties
+  [FAIL] Expected `is.finite(objective) && objective >= 0` to be TRUE.
+    Differences:
+    `actual`:   FALSE
+    `expected`: TRUE 
+
+test-MINAR.R :: one-dimensional MINAR retains its matrix shape
+  [ERROR] Error in `apply(X[(burnout + 1):s, ], 1, max)`: dim(X) must have a positive length
+    
+
+test-MINAR.R :: multivariate YW innovation means respect the thinning orientation
+  [FAIL] Expected `result$lambdas` to equal `expected`.
+    Differences:
+      `actual`: -0.05 3.36
+    `expected`:  0.98 2.96
+
+test-moments.R :: incompatible innovation moments are rejected
+  [FAIL] Expected `convert(2, 5, NA_real_, "bin")` to throw a error.
+    
+  [FAIL] Expected `convert(2, 1, NA_real_, "zip")` to throw a error.
+    
+  [FAIL] Expected `convert(5, 0.1, NA_real_, "genpoi")` to throw a error.
+    
+  [FAIL] Expected `convert(0, 1, NA_real_, "negbin")` to throw a error.
+    
+
+test-SMC-genpoi.R :: GP inversion has a finite computational budget
+  [FAIL] Expected `result$timed_out` to be FALSE.
+    Differences:
+    `actual`:   TRUE 
+    `expected`: FALSE
+    
+    Large-mean GP inversion exceeded the 15-second process limit.
+
+test-visualization.R :: plot.INAR draws a plot or returns a drawable ggplot
+  [FAIL] Expected `is.null(captured)` to be FALSE.
+    Differences:
+    `actual`:   TRUE 
+    `expected`: FALSE
+    
+    plot.INAR neither drew a grid plot nor returned a ggplot.
+
+Riproduzione, copertura e limiti: vedere TESTING.txt.
+

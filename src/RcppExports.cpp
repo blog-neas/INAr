@@ -25,12 +25,12 @@ BEGIN_RCPP
 END_RCPP
 }
 // SMC_Cpp
-NumericVector SMC_Cpp(NumericVector x, unsigned int method);
+NumericVector SMC_Cpp(const NumericVector& x, unsigned int method);
 RcppExport SEXP _INAr_SMC_Cpp(SEXP xSEXP, SEXP methodSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< NumericVector >::type x(xSEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type x(xSEXP);
     Rcpp::traits::input_parameter< unsigned int >::type method(methodSEXP);
     rcpp_result_gen = Rcpp::wrap(SMC_Cpp(x, method));
     return rcpp_result_gen;
@@ -135,13 +135,13 @@ BEGIN_RCPP
 END_RCPP
 }
 // ecdfcpp
-DataFrame ecdfcpp(NumericVector eval, NumericVector x);
+DataFrame ecdfcpp(Rcpp::NumericVector eval, Rcpp::NumericVector x);
 RcppExport SEXP _INAr_ecdfcpp(SEXP evalSEXP, SEXP xSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< NumericVector >::type eval(evalSEXP);
-    Rcpp::traits::input_parameter< NumericVector >::type x(xSEXP);
+    Rcpp::traits::input_parameter< Rcpp::NumericVector >::type eval(evalSEXP);
+    Rcpp::traits::input_parameter< Rcpp::NumericVector >::type x(xSEXP);
     rcpp_result_gen = Rcpp::wrap(ecdfcpp(eval, x));
     return rcpp_result_gen;
 END_RCPP
@@ -233,6 +233,34 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// getKatzParameters
+NumericVector getKatzParameters(double mINN, double vINN, double tol);
+RcppExport SEXP _INAr_getKatzParameters(SEXP mINNSEXP, SEXP vINNSEXP, SEXP tolSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< double >::type mINN(mINNSEXP);
+    Rcpp::traits::input_parameter< double >::type vINN(vINNSEXP);
+    Rcpp::traits::input_parameter< double >::type tol(tolSEXP);
+    rcpp_result_gen = Rcpp::wrap(getKatzParameters(mINN, vINN, tol));
+    return rcpp_result_gen;
+END_RCPP
+}
+// getPAR_cpp
+NumericVector getPAR_cpp(double mINN, double vINN, double m3INN, std::string inn, double tol);
+RcppExport SEXP _INAr_getPAR_cpp(SEXP mINNSEXP, SEXP vINNSEXP, SEXP m3INNSEXP, SEXP innSEXP, SEXP tolSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< double >::type mINN(mINNSEXP);
+    Rcpp::traits::input_parameter< double >::type vINN(vINNSEXP);
+    Rcpp::traits::input_parameter< double >::type m3INN(m3INNSEXP);
+    Rcpp::traits::input_parameter< std::string >::type inn(innSEXP);
+    Rcpp::traits::input_parameter< double >::type tol(tolSEXP);
+    rcpp_result_gen = Rcpp::wrap(getPAR_cpp(mINN, vINN, m3INN, inn, tol));
+    return rcpp_result_gen;
+END_RCPP
+}
 // inar1_poi_loglik_cpp
 double inar1_poi_loglik_cpp(const IntegerVector& x, double alpha, double lambda);
 RcppExport SEXP _INAr_inar1_poi_loglik_cpp(SEXP xSEXP, SEXP alphaSEXP, SEXP lambdaSEXP) {
@@ -259,6 +287,80 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// check_katz_par_cpp
+Rcpp::List check_katz_par_cpp(double a, double b, double tol);
+RcppExport SEXP _INAr_check_katz_par_cpp(SEXP aSEXP, SEXP bSEXP, SEXP tolSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< double >::type a(aSEXP);
+    Rcpp::traits::input_parameter< double >::type b(bSEXP);
+    Rcpp::traits::input_parameter< double >::type tol(tolSEXP);
+    rcpp_result_gen = Rcpp::wrap(check_katz_par_cpp(a, b, tol));
+    return rcpp_result_gen;
+END_RCPP
+}
+// dkatz_cpp
+Rcpp::NumericVector dkatz_cpp(const Rcpp::NumericVector& x, double a, double b, bool log, double tol);
+RcppExport SEXP _INAr_dkatz_cpp(SEXP xSEXP, SEXP aSEXP, SEXP bSEXP, SEXP logSEXP, SEXP tolSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const Rcpp::NumericVector& >::type x(xSEXP);
+    Rcpp::traits::input_parameter< double >::type a(aSEXP);
+    Rcpp::traits::input_parameter< double >::type b(bSEXP);
+    Rcpp::traits::input_parameter< bool >::type log(logSEXP);
+    Rcpp::traits::input_parameter< double >::type tol(tolSEXP);
+    rcpp_result_gen = Rcpp::wrap(dkatz_cpp(x, a, b, log, tol));
+    return rcpp_result_gen;
+END_RCPP
+}
+// pkatz_cpp
+Rcpp::NumericVector pkatz_cpp(const Rcpp::NumericVector& q, double a, double b, bool lower_tail, bool log_p, double tol);
+RcppExport SEXP _INAr_pkatz_cpp(SEXP qSEXP, SEXP aSEXP, SEXP bSEXP, SEXP lower_tailSEXP, SEXP log_pSEXP, SEXP tolSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const Rcpp::NumericVector& >::type q(qSEXP);
+    Rcpp::traits::input_parameter< double >::type a(aSEXP);
+    Rcpp::traits::input_parameter< double >::type b(bSEXP);
+    Rcpp::traits::input_parameter< bool >::type lower_tail(lower_tailSEXP);
+    Rcpp::traits::input_parameter< bool >::type log_p(log_pSEXP);
+    Rcpp::traits::input_parameter< double >::type tol(tolSEXP);
+    rcpp_result_gen = Rcpp::wrap(pkatz_cpp(q, a, b, lower_tail, log_p, tol));
+    return rcpp_result_gen;
+END_RCPP
+}
+// qkatz_cpp
+Rcpp::NumericVector qkatz_cpp(const Rcpp::NumericVector& p, double a, double b, bool lower_tail, bool log_p, double tol);
+RcppExport SEXP _INAr_qkatz_cpp(SEXP pSEXP, SEXP aSEXP, SEXP bSEXP, SEXP lower_tailSEXP, SEXP log_pSEXP, SEXP tolSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const Rcpp::NumericVector& >::type p(pSEXP);
+    Rcpp::traits::input_parameter< double >::type a(aSEXP);
+    Rcpp::traits::input_parameter< double >::type b(bSEXP);
+    Rcpp::traits::input_parameter< bool >::type lower_tail(lower_tailSEXP);
+    Rcpp::traits::input_parameter< bool >::type log_p(log_pSEXP);
+    Rcpp::traits::input_parameter< double >::type tol(tolSEXP);
+    rcpp_result_gen = Rcpp::wrap(qkatz_cpp(p, a, b, lower_tail, log_p, tol));
+    return rcpp_result_gen;
+END_RCPP
+}
+// rkatz_cpp
+Rcpp::NumericVector rkatz_cpp(double n, double a, double b, double tol);
+RcppExport SEXP _INAr_rkatz_cpp(SEXP nSEXP, SEXP aSEXP, SEXP bSEXP, SEXP tolSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< double >::type n(nSEXP);
+    Rcpp::traits::input_parameter< double >::type a(aSEXP);
+    Rcpp::traits::input_parameter< double >::type b(bSEXP);
+    Rcpp::traits::input_parameter< double >::type tol(tolSEXP);
+    rcpp_result_gen = Rcpp::wrap(rkatz_cpp(n, a, b, tol));
+    return rcpp_result_gen;
+END_RCPP
+}
 
 static const R_CallMethodDef CallEntries[] = {
     {"_INAr_series_varpv", (DL_FUNC) &_INAr_series_varpv, 3},
@@ -279,8 +381,15 @@ static const R_CallMethodDef CallEntries[] = {
     {"_INAr_INARforecast_cpp", (DL_FUNC) &_INAr_INARforecast_cpp, 6},
     {"_INAr_INARp_cpp", (DL_FUNC) &_INAr_INARp_cpp, 2},
     {"_INAr_MINARp_gen_cpp", (DL_FUNC) &_INAr_MINARp_gen_cpp, 2},
+    {"_INAr_getKatzParameters", (DL_FUNC) &_INAr_getKatzParameters, 3},
+    {"_INAr_getPAR_cpp", (DL_FUNC) &_INAr_getPAR_cpp, 5},
     {"_INAr_inar1_poi_loglik_cpp", (DL_FUNC) &_INAr_inar1_poi_loglik_cpp, 3},
     {"_INAr_saddle_nll_cpp", (DL_FUNC) &_INAr_saddle_nll_cpp, 3},
+    {"_INAr_check_katz_par_cpp", (DL_FUNC) &_INAr_check_katz_par_cpp, 3},
+    {"_INAr_dkatz_cpp", (DL_FUNC) &_INAr_dkatz_cpp, 5},
+    {"_INAr_pkatz_cpp", (DL_FUNC) &_INAr_pkatz_cpp, 6},
+    {"_INAr_qkatz_cpp", (DL_FUNC) &_INAr_qkatz_cpp, 6},
+    {"_INAr_rkatz_cpp", (DL_FUNC) &_INAr_rkatz_cpp, 4},
     {NULL, NULL, 0}
 };
 

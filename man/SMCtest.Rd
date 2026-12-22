@@ -4,12 +4,12 @@
 \alias{SMCtest}
 \title{Perform Sun-McCabe INAR(1) tests.}
 \usage{
-SMCtest(X, inn = "poi", B = 0, method = NA, saveboot = FALSE)
+SMCtest(X, scoretype = "poi", B = 0, method = NA, saveboot = FALSE)
 }
 \arguments{
 \item{X}{vector, the observed series of counts.}
 
-\item{inn}{character, the innovation distribution to be used in the test. The options are "poi", "negbin" and "genpoi".}
+\item{scoretype}{character, the score test specification to be used in the test. The options are "poi", "negbin", "genpoi" and "katz".}
 
 \item{B}{integer, the number of bootstrap samples to be generated. The default value is 0, corresponding to no bootstrap samples.}
 

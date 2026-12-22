@@ -22,7 +22,7 @@ estimYW <- function(X, p, inn = "poi", ...) {
     err <- NULL
     stopifnot(n > 1, p < n)
 
-    r <- acf(X, plot = FALSE)$acf[2:(p+1)]
+    r <- acf(X, lag.max = p, plot = FALSE)$acf[2:(p+1)]
     if(p > 1){
         R <- YW_cpp(r)
 
@@ -38,14 +38,15 @@ estimYW <- function(X, p, inn = "poi", ...) {
 
     names(alphas) <- paste0("a",1:p)
 
-    INN_par <- getMINN(list(alphas=alphas,meanX=mean(X),varX=var(X), R=R),inn)
-    par <- getPAR(INN_par$mINN, INN_par$vINN, inn)
+    INN_par <- getMINN(list(alphas=alphas,meanX=mean(X),varX=var(X), m3X=mean((X-mean(X))^3), R=R, X=X),inn)
+    par <- getPAR(INN_par$mINN, INN_par$vINN, INN_par$m3INN, inn)
 
 
     OUT <- list("alphas" = alphas,
                 "par"=par,
                 "R" = R,
-                "meanX" =  mean(X), "varX" = var(X)
+                "meanX" =  mean(X), "varX" = var(X), "m3X" = mean((X-mean(X))^3),
+                "mINN" = INN_par$mINN, "vINN" = INN_par$vINN, "m3INN" = INN_par$m3INN
     )
     return(OUT)
 }

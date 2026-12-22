@@ -3,11 +3,18 @@
 
 #include <RcppArmadilloExtensions/sample.h>
 #include <Rcpp.h>
+#include <algorithm>
+#include <cmath>
+#include <vector>
+#include <limits>
+
+// Implemented within the package
+Rcpp::NumericVector rkatz(double n, double a, double b, double tol = 1e-10);
+Rcpp::NumericVector getPAR_cpp(double mINN, double vINN, double m3INN, std::string inn, double tol = 1e-10);
+
+using namespace Rcpp;
 // #include <PoissonBinomial.h>
 // #include "INAr.h"
-
-using namespace R;
-using namespace Rcpp;
 // using namespace RcppParallel;
 // using namespace PoissonBinomial;
 
@@ -157,133 +164,158 @@ using namespace Rcpp;
 //' This is an internal function.
 //' @noRd
 // [[Rcpp::export]]
-NumericVector SMC_Cpp(NumericVector x, unsigned int method){
-  int n = x.length();
+NumericVector SMC_Cpp(const NumericVector& x, unsigned int method){
+    int n = x.length();
+    double mu_x, var_x, sd_x, stat;
+    mu_x = mean(noNA(x));
+    var_x = var(noNA(x));
+    sd_x = sd(noNA(x));
 
-  NumericVector out(2);
-  Range idx = seq(1,n-1); // delete and use Range(..)
-  Range idx_1 = seq(0,n-2); // delete and use Range(..)
+    NumericVector out(2, NA_REAL);
+    // controllo per evitare serie degeneri con valori tutti uguali
+    if (!(mu_x > 0) || !(var_x > 0)) return out;
 
-  NumericVector xsum = x[idx]; // change with x[Range(1,n-1)]
-  NumericVector xsum_1 = x[idx_1]; // change with x[Range(0,n-2)]
+    // Range idx = seq(1,n-1); // delete and use Range(..)
+    // Range idx_1 = seq(0,n-2); // delete and use Range(..)
 
-  if(method == 1){
-    // poisson case
+    NumericVector xsum = x[Range(1,n-1)];
+    NumericVector xsum_1 =  x[Range(0,n-2)];
 
-    double mu_x = mean(noNA(x)); // = lambda
+    if(method == 1){
+        // poisson case
+        NumericVector xsumL = xsum - mu_x;
+        NumericVector xsumL1 = xsum_1 - mu_x;
+        NumericVector NUM = xsumL*xsumL1;
 
-    NumericVector xsumL = xsum - mu_x;
-    NumericVector xsumL1 = xsum_1 - mu_x;
-    NumericVector NUM = xsumL*xsumL1;
+        stat = sum(NUM)/mu_x;
 
-    double stat = sum(NUM)/mu_x;
-
-    out[0] = stat/sqrt(n);
-    out[1] = 1 - R::pnorm(out[0],0.0, 1.0, 1, 0);
-  }
-
-  if(method == 2){
-    // negbin case
-
-    double mu_x = mean(noNA(x));
-    double var_x = var(noNA(x));
-    double sd_x = sd(noNA(x));
-    double diffvarmu = std::fabs(var_x - mu_x); // # trick, uso VAL ASS DIFF
-
-    // check underdispersion
-    if(var_x <= mu_x){
-        // Rcpp::Rcout << "Underdispersion detected: switching to generalized Poisson method.\n";
-        // method = 3;
-        out[0] = NAN;
-        out[1] = NAN;
-        return out;
+        // out[0] = stat/std::sqrt(static_cast<double>(n));
+        // out[1] = 1 - R::pnorm(out[0],0.0, 1.0, 1, 0);
     }
-    // printf("1) %f, %f %f \n",mu_x,var_x,std::abs(var_x-mu_x));
-    // printf("2) %f, %f \n",pow(mu_x,2),var_x-mu_x);
+    else if(method == 2){
+        // negbin case
 
-    // CHECK!
-    double r_hat = pow(mu_x,2)/diffvarmu;
-    double p_hat = diffvarmu/var_x;
+        // check underdispersion
+        // printf("1) %f, %f %f \n",mu_x,var_x,std::abs(var_x-mu_x));
+        // printf("2) %f, %f \n",pow(mu_x,2),var_x-mu_x);
+        if(var_x <= mu_x) return out;
 
-    NumericVector ind_val = ifelse(xsum > 0, xsum/((r_hat+xsum-1)*p_hat), 0);
+        // CHECK!
+        double r_hat = pow(mu_x,2)/(var_x - mu_x);
+        double p_hat = (var_x - mu_x)/var_x; // = p del paper, non è la prob di rnbinom
 
-    // for(int i=0; i<asd.length(); ++i){
-    //   Rprintf("the value of v[%i] : %f | xsum[%i] : %f  | (%f) \n", i, asd[i], i, xsum[i],xsum[i]/((r_hat+xsum[i]-1)*p_hat));
-    // }
+        NumericVector ind_val = ifelse(xsum > 0, xsum/((r_hat+xsum-1)*p_hat), 0);
 
-    NumericVector xsumL = ind_val - 1;
-    NumericVector xsumL1 = xsum_1 - mu_x;
-    NumericVector NUM = xsumL*xsumL1;
+        // for(int i=0; i<asd.length(); ++i){
+        //   Rprintf("the value of v[%i] : %f | xsum[%i] : %f  | (%f) \n", i, asd[i], i, xsum[i],xsum[i]/((r_hat+xsum[i]-1)*p_hat));
+        // }
 
-    double sd_g = sd(xsumL); // era sd(ghat)
+        NumericVector xsumL = ind_val - 1;
+        NumericVector xsumL1 = xsum_1 - mu_x;
+        NumericVector NUM = xsumL*xsumL1;
 
-    double stat = sum(NUM)/(sd_x*sd_g);
-    out[0] = stat/sqrt(n);
+        double sd_g = sd(xsumL); // era sd(ghat)
+
+        stat = sum(NUM)/(sd_x*sd_g);
+    }
+    else if(method == 3){
+        // genpoi case
+
+        double lambda_hat = sqrt(pow(mu_x,3))/sd_x;
+        double kappa_hat = 1 - sqrt(mu_x)/sd_x;
+
+        // FIX: with underdispersed data kappa_hat < 0
+        // then the generalized Poisson support is truncated where lambda + kappa*x <= 0
+        // If an observed value lies outside the support, log(lambda + kappa*x) is NaN
+        // Only in that case, project kappa so that the support ends at max(x)+1,
+        // keeping the mean: lambda = mu*(1-kappa) (=> lambda + kappa*max(x) > 0).
+        double xmax = max(x);
+        if (lambda_hat + kappa_hat * xmax <= 0) {
+            kappa_hat = -mu_x / (xmax + 1.0 - mu_x);
+            lambda_hat = mu_x * (1.0 - kappa_hat);
+        }
+
+        // printf("%f, %f \n",lambda_hat,kappa_hat);
+
+        NumericVector xsumL1 = xsum_1 - mu_x;
+
+        // OLD
+        // NumericVector ltmp1 = (xsum - 2)*log(lambda_hat + kappa_hat*(xsum-1));
+        // NumericVector ltmp2 = (xsum - 1)*log(lambda_hat + kappa_hat*(xsum));
+        // NumericVector tmp3 = exp(kappa_hat)*xsum;
+        //
+        // NumericVector g_hat = exp(ltmp1-ltmp2)*tmp3 - 1;
+        // double mu_g = mean(g_hat);
+        // double sd_g = sd(g_hat);
+
+        // NEW
+        int nn = xsum.length();
+        NumericVector g_hat(nn);
+        for (int i = 0; i < nn; i++) {
+            double xi = xsum[i];
+            if (xi == 0) {
+                g_hat[i] = -1.0;
+            } else {
+                double ltmp1 = (xi - 2)*log(lambda_hat + kappa_hat*(xi - 1));
+                double ltmp2 = (xi - 1)*log(lambda_hat + kappa_hat*xi);
+                g_hat[i] = exp(ltmp1 - ltmp2)*exp(kappa_hat)*xi - 1;
+            }
+        }
+        double mu_g = mean(g_hat);
+        double sd_g = sd(g_hat);
+
+
+        // for(int i=0; i < ltmp1.length(); ++i){
+        //   Rprintf("the value of tmp1[%i] : %f \n", i, ltmp1[i]);
+        //   Rprintf("the value of tmp2[%i] : %f \n", i, ltmp2[i]);
+        //   Rprintf("the value of tmp3[%i] : %f \n", i, tmp3[i]);
+        //   Rprintf("the value of ghat[%i] : %f \n", i, g_hat[i]);
+        // }
+
+        NumericVector xsumL = g_hat - mu_g;
+
+        NumericVector NUM = xsumL*xsumL1;
+
+        stat = sum(NUM)/(sd_x*sd_g);
+    }
+    else if(method == 4){
+        // katz case
+
+        double a_hat = pow(mu_x,2)/var_x;
+        double b_hat = 1 - mu_x/var_x;
+
+        // with underdispersed data b_hat < 0 (binomial-type Katz) and
+        // a + b*(x-1) <= 0 for values beyond the support
+        // the denominator below is zero (Inf -> NaN statistic) or negative (meaningless weights).
+        // Only in that case, project onto the Katz/binomial law with
+        // size = max(x) and the same mean: b = -mu/(max(x)-mu), a = mu*(1-b).
+        double xmax = max(xsum);
+        if (a_hat + b_hat * (xmax - 1.0) <= 0) {
+            b_hat = -mu_x / (xmax - mu_x);
+            a_hat = mu_x * (1.0 - b_hat);
+        }
+
+        NumericVector ind_val = ifelse(xsum > 0, xsum/(a_hat-b_hat+b_hat*xsum), 0);
+
+        NumericVector g_hat = ind_val - 1;
+        double mu_g = mean(g_hat);
+        double sd_g = sd(g_hat);
+
+        NumericVector xsumL = g_hat - mu_g;
+        NumericVector xsumL1 = xsum_1 - mu_x;
+        NumericVector NUM = xsumL*xsumL1;
+
+        stat = sum(NUM)/(sd_x*sd_g);
+    }
+    else{
+        Rcpp::stop("Invalid method. Please choose 1 (Poisson), 2 (Negative Binomial), 3 (Generalized Poisson), or 4 (Katz).");
+    }
+
+    out[0] = stat/std::sqrt(static_cast<double>(n));
+    // pnorm arguments: q, mean, sd, lower_tail, log_p
     out[1] = 1 - R::pnorm(out[0],0.0, 1.0, 1, 0);
-  }
-  if(method == 3){
-    // genpoi case
 
-    double mu_x = mean(noNA(x));
-    // double var_x = var(noNA(x));
-    double sd_x = sd(noNA(x));
-
-    double lambda_hat = sqrt(pow(mu_x,3))/sd_x; // # trick
-    double kappa_hat = 1 - sqrt(mu_x)/sd_x; // # trick
-    // printf("%f, %f \n",lambda_hat,kappa_hat);
-
-    // NumericVector xsumL = ind_val - 1;
-    NumericVector xsumL1 = xsum_1 - mu_x;
-
-    NumericVector ltmp1 = (xsum - 2)*log(lambda_hat + kappa_hat*(xsum-1));
-    NumericVector ltmp2 = (xsum - 1)*log(lambda_hat + kappa_hat*(xsum));
-    NumericVector tmp3 = exp(kappa_hat)*xsum;
-
-    NumericVector g_hat = exp(ltmp1-ltmp2)*tmp3 - 1;
-    double mu_g = mean(g_hat);
-    double sd_g = sd(g_hat);
-
-    // for(int i=0; i < ltmp1.length(); ++i){
-    //   Rprintf("the value of tmp1[%i] : %f \n", i, ltmp1[i]);
-    //   Rprintf("the value of tmp2[%i] : %f \n", i, ltmp2[i]);
-    //   Rprintf("the value of tmp3[%i] : %f \n", i, tmp3[i]);
-    //   Rprintf("the value of ghat[%i] : %f \n", i, g_hat[i]);
-    // }
-
-    NumericVector xsumL = g_hat - mu_g;
-
-    NumericVector NUM = xsumL*xsumL1;
-
-    double stat = sum(NUM)/(sd_x*sd_g);
-    out[0] = stat/sqrt(n);
-    out[1] = 1 - R::pnorm(out[0],0.0, 1.0, 1, 0);
-  }
-  if(method == 4){
-    // katz case
-    // in development
-
-    double mu_x = mean(noNA(x));
-    double var_x = var(noNA(x));
-    double sd_x = sd(noNA(x));
-
-    double a_hat = pow(mu_x,2)/var_x;
-    double b_hat = 1 - mu_x/var_x;
-
-    NumericVector ind_val = ifelse(xsum > 0, xsum/(a_hat-b_hat+b_hat*xsum), 0);
-
-    NumericVector g_hat = ind_val - 1;
-    double mu_g = mean(g_hat);
-    double sd_g = sd(g_hat);
-
-    NumericVector xsumL = g_hat - mu_g;
-    NumericVector xsumL1 = xsum_1 - mu_x;
-    NumericVector NUM = xsumL*xsumL1;
-
-    double stat = sum(NUM)/(sd_x*sd_g);
-    out[0] = stat/sqrt(n);
-    out[1] = 1 - R::pnorm(out[0],0.0, 1.0, 1, 0);
-  }
-  return out;
+    return out;
 }
 
 
@@ -298,8 +330,9 @@ NumericVector SMC_Cpp(NumericVector x, unsigned int method){
 // [[Rcpp::export]]
 NumericVector SMC_semiparBOOT_Cpp(NumericVector x, int B, unsigned int method){
     int n = x.length();
+    int invalid = 0;
     unsigned int niter;
-    NumericVector s_temp(B);
+    NumericVector s_boot(B);
 
     for(int i = 0; i < B; i++){
 
@@ -310,6 +343,10 @@ NumericVector SMC_semiparBOOT_Cpp(NumericVector x, int B, unsigned int method){
         // check!
         LogicalVector id(n);
         do {
+            Rcpp::checkUserInterrupt();
+
+            // reset xb
+            std::fill(xb.begin(), xb.end(), 0.0);
             id = xb==xb[0];
 
             while(Rcpp::all(id).is_true()) {
@@ -317,16 +354,18 @@ NumericVector SMC_semiparBOOT_Cpp(NumericVector x, int B, unsigned int method){
                 id = xb==xb[0];
             }
 
-            s_temp[i] = SMC_Cpp(xb,method)[0];
+            s_boot[i] = SMC_Cpp(xb,method)[0];
 
             niter += 1;
 
             // con false esce, con true resta
-        } while ( std::isnan(s_temp[i]) & (niter < 10) );
-
+        } while (!R_FINITE(s_boot[i])  && niter < 10);
+        if (!R_FINITE(s_boot[i])) ++invalid;
     }
+    // print the number of invalid bootstrap statistics
+    if (invalid > 0) Rcpp::warning("%d of %d bootstrap statistics are undefined.",invalid, B);
 
-    return s_temp;
+    return s_boot;
 }
 
 
@@ -341,122 +380,282 @@ NumericVector SMC_semiparBOOT_Cpp(NumericVector x, int B, unsigned int method){
 // [[Rcpp::export]]
 NumericVector SMC_parBOOT_Cpp(NumericVector x, int B, unsigned int method){
     int n = x.length();
+    int invalid = 0;
     unsigned int niter;
     double mean_x = mean(noNA(x));
     double var_x = var(noNA(x));
-    NumericVector s_temp(B);
+    NumericVector s_boot(B, NA_REAL);
+
+    if (!R_FINITE(mean_x) || !R_FINITE(var_x) || mean_x <= 0 || var_x <= 0) {
+        Rcpp::stop("Positive finite mean and variance are required.");
+    }
 
     if(method==1){
-
         // POISSON
+        NumericVector par = getPAR_cpp(mean_x, var_x, NA_REAL, "poi"); // check moments
+
+        invalid = 0;
         for(int i = 0; i < B; i++){
             niter = 0;
-            NumericVector xb(n);
-            LogicalVector id(n);
             do {
-                id = xb==xb[0];
+                Rcpp::checkUserInterrupt();
 
-                while(Rcpp::all(id).is_true()) {
-                    // SOLO CASO POISSON
-                    // lambda_x = mean_x
-                    xb = Rcpp::rpois(n,mean_x);
-                    id = xb==xb[0];
-                }
-
-                s_temp[i] = SMC_Cpp(xb,method)[0];
-
-                niter += 1;
-                // con false esce, con true resta
-            } while ( std::isnan(s_temp[i]) & (niter < 10) );
+                NumericVector xb = Rcpp::rpois(n,par["lambda"]);
+                s_boot[i] = SMC_Cpp(xb,method)[0];
+                ++niter;
+            } while (!R_FINITE(s_boot[i]) && niter < 10);
+            if (!R_FINITE(s_boot[i])) ++invalid;
         }
 
     }
     if(method==2){
         // NEGBIN
+        NumericVector par = getPAR_cpp(mean_x, var_x, NA_REAL, "negbin"); // check moments
+        if (var_x <= mean_x) {
+            Rcpp::stop("For negative binomial bootstrap, variance must be greater than mean (overdispersion).");
+        }
+
+        // double diffvarmu = var_x - mean_x; // # trick, uso VAL ASS DIFF
+        // double gamma_x = pow(mean_x,2)/diffvarmu;
+        // double pcompl_x = 1 - diffvarmu/var_x;
+
+        invalid = 0;
         for(int i = 0; i < B; i++){
-            NumericVector xb(n);
-            // print(xb);
-
-            // check!
-            LogicalVector id(n);
-            id = xb==xb[0];
             niter = 0;
-
             do {
-                id = xb==xb[0];
+                Rcpp::checkUserInterrupt();
 
-                while(Rcpp::all(id).is_true()) {
-                    // SOLO CASO NEGBIN
-                    // secondo formula (22) Sun-McCabe, Katz applicata a NegBin:
-                    // gamma_x = mean_x^2/(var_x-mean_x);
-                    // p_x = 1 - mean_x/var_x = (var_x - mean_x)/var_x;
-                    // p_x = abs(var_x - mean_x)/var_x ; // TRICK!
-                    // pcompl_x = 1-p_x = mean_x/var_x;
-                    double diffvarmu = std::fabs(var_x - mean_x); // # trick, uso VAL ASS DIFF
-                    double gamma_x = pow(mean_x,2)/diffvarmu;
-                    double pcompl_x = 1 - diffvarmu/var_x;
-                    xb = Rcpp::rnbinom(n, gamma_x, pcompl_x);
-                    // // controllo underdispersion
-                    // if(var(xb) <= mean(xb)){
-                    //     xb = rep(0,n);
-                    // }
-                    id = xb==xb[0];
-                }
-
-                // controllo implementato in suMC_Cpp
-                // if(var(xb) <= mean(xb)){
-                // s_temp[i] = nan();
-                // }
-                s_temp[i] = SMC_Cpp(xb,method)[0];
-
-
-                niter += 1;
-                // con false esce, con true resta
-            } while ( std::isnan(s_temp[i]) & (niter < 10) );
+                // NumericVector xb = Rcpp::rnbinom(n, gamma_x, pcompl_x);
+                NumericVector xb = Rcpp::rnbinom(n, par["gamma"],par["pi"]);
+                s_boot[i] = SMC_Cpp(xb,method)[0];
+                ++niter;
+            } while (!R_FINITE(s_boot[i]) && niter < 10);
+            if (!R_FINITE(s_boot[i])) ++invalid;
         }
     }
     if(method==3){
         // GENPOI
-        for(int i = 0; i < B; i++){
-            niter = 0;
-            NumericVector xb(n);
-            LogicalVector id(n);
-            do {
-                id = xb==xb[0];
+        invalid = 0;
 
+        const double ratio = std::sqrt(mean_x / var_x);
+        double lambda = mean_x * ratio;
+        double kappa = 1.0 - ratio;
 
-                while(Rcpp::all(id).is_true()) {
-                    //
-                    double lambda = sqrt(pow(mean_x,3)/var_x); // is theta in genUniGpois()
-                    double kappa = 1 - sqrt(mean_x/var_x); // is lambda in genUniGpois()
-                    double w = exp(-kappa);
-                    // NumericVector myset(n);
-                    for(int j = 0; j < n; j++){
-                        double mys = exp(-lambda);
-                        double myp = mys;
-                        int xx = 0;
-                        double u = R::runif(0,1);
-                        while(u > mys){
-                            xx++;
-                            double myc = lambda + kappa * (xx - 1);
-                            myp = w * myc * pow(1 + kappa/myc, xx - 1) * myp * pow(xx,-1);
-                            mys = mys + myp;
-                        }
-                        xb[j] = xx;
-                    }
-                    id = xb==xb[0];
-                }
+        const double k_low = (mean_x < 4.0)
+            ? std::max(-1.0, -mean_x / (4.0 - mean_x))
+                : -1.0;
 
-                s_temp[i] = SMC_Cpp(xb,method)[0];
+        if (kappa <= k_low) {
 
-                niter += 1;
-                // con false esce, con true resta
-            } while ( std::isnan(s_temp[i]) & (niter < 10) );
+            // Adaptive margin to avoid crossing zero
+            // when the sample mean is very small.
+            const double margin = std::min(
+                1e-3,
+                -0.5 * k_low
+            );
+
+            kappa = k_low + margin;
+            lambda = mean_x * (1.0 - kappa);
         }
 
+        if (!R_FINITE(lambda) || lambda <= 0 ||
+            !R_FINITE(kappa) || kappa <= -1 || kappa >= 1) {
+            Rcpp::stop(
+                "Generalized Poisson requires finite lambda > 0 "
+                "and -1 < kappa < 1."
+            );
+        }
+
+        const double log_lambda = std::log(lambda);
+        double m = R_PosInf;
+
+        if (kappa < 0.0) {
+
+            // Massimo intero tale che lambda + kappa*m > 0.
+            m = std::ceil(-lambda / kappa) - 1.0;
+
+            if (!R_FINITE(m) || m < 4) {
+                Rcpp::stop(
+                    "The underdispersed generalized Poisson "
+                    "requires a finite support upper bound of at least 4."
+                );
+            }
+        }
+
+        invalid = 0;
+        for(int i = 0; i < B; i++){
+            niter = 0;
+            do {
+                Rcpp::checkUserInterrupt();
+
+                NumericVector xb(n);
+
+                if (kappa == 0.0) {
+
+                    // La GP coincide con una Poisson.
+                    xb = Rcpp::rpois(n, lambda);
+
+                } else {
+                    for (int j = 0; j < n; ++j) {
+
+                    const double log_u = std::log(R::runif(0.0, 1.0));
+                    // log(P(X = 0)) = -lambda
+                    double log_cdf = -lambda;
+                    int xx = 0;
+
+                    // calcolo log p_kap = log_lam +(k-1)log(lam+kap*k) -(lam+kap*k) -logGamma(k+1).
+                    while (log_u > log_cdf) {
+
+                        // non dovrebbe mai succedere
+                        if (kappa < 0.0 && static_cast<double>(xx) >= m) {
+                            Rcpp::stop(
+                                "Finite GP support exhausted: "
+                                "an explicit normalization policy is required."
+                            );
+                        }
+
+                        ++xx;
+
+                        const double z = lambda + kappa * xx;
+
+                        if (!R_FINITE(z) || z <= 0.0) {
+                            Rcpp::stop(
+                                "Generalized Poisson inversion "
+                                "left its valid support."
+                            );
+                        }
+
+                        const double log_mass = log_lambda + (xx - 1.0) * std::log(z) - z - std::lgamma(xx + 1.0);
+
+                        if (!R_FINITE(log_mass)) {
+                            Rcpp::stop(
+                                "Non-finite generalized Poisson log probability."
+                            );
+                        }
+
+                        // Somma delle probabilità in scala logaritmica.
+                        const double larger = std::max(log_cdf, log_mass);
+
+                        const double smaller = std::min(log_cdf, log_mass);
+
+                        const double next_cdf = larger + std::log1p(std::exp(smaller - larger));
+
+                        if (!R_FINITE(next_cdf) || next_cdf <= log_cdf) {
+                            Rcpp::stop(
+                                "Generalized Poisson cumulative probability "
+                                "stalled numerically."
+                            );
+                        }
+
+                        log_cdf = next_cdf;
+                    }
+
+                    xb[j] = xx;
+                }
+            }
+
+                // OLD SYSTEM:
+                // for(int j = 0; j < n; j++){
+                //     double mys = exp(-lambda);
+                //     double myp = mys;
+                //     int xx = 0;
+                //     double u = R::runif(0,1);
+                //     while(u > mys){
+                //         xx++;
+                //         double myc = lambda + kappa * (xx - 1);
+                //         myp = w * myc * pow(1 + kappa/myc, xx - 1) * myp * pow(xx,-1);
+                //         mys = mys + myp;
+                //     }
+                //     xb[j] = xx;
+                // }
+
+                s_boot[i] = SMC_Cpp(xb,method)[0];
+                ++niter;
+            } while (!R_FINITE(s_boot[i]) && niter < 10);
+            if (!R_FINITE(s_boot[i])) ++invalid;
+        }
+
+        // for(int i = 0; i < B; i++){
+        //     niter = 0;
+        //     NumericVector xb(n);
+        //     LogicalVector id(n);
+        //     do {
+        //         id = xb==xb[0];
+        //
+        //
+        //         while(Rcpp::all(id).is_true()) {
+        //             // SOLO CASO GENPOI
+        //             double lambda = sqrt(pow(mean_x,3)/var_x); // is theta in genUniGpois()
+        //             double kappa = 1 - sqrt(mean_x/var_x); // is lambda in genUniGpois()
+        //             double w = exp(-kappa);
+        //             // NumericVector myset(n);
+        //             for(int j = 0; j < n; j++){
+        //                 double mys = exp(-lambda);
+        //                 double myp = mys;
+        //                 int xx = 0;
+        //                 double u = R::runif(0,1);
+        //                 while(u > mys){
+        //                     xx++;
+        //                     double myc = lambda + kappa * (xx - 1);
+        //                     myp = w * myc * pow(1 + kappa/myc, xx - 1) * myp * pow(xx,-1);
+        //                     mys = mys + myp;
+        //                 }
+        //                 xb[j] = xx;
+        //             }
+        //             id = xb==xb[0];
+        //         }
+        //
+        //         s_boot[i] = SMC_Cpp(xb,method)[0];
+        //
+        //         niter += 1;
+        //         // con false esce, con true resta
+        //     } while ( std::isnan(s_boot[i]) & (niter < 10) );
+        // }
+
+    }
+    if(method==4){
+        // KATZ
+        // const double a_hat = mean_x * (mean_x / var_x);
+        // const double b_hat = 1.0 - mean_x / var_x;
+        NumericVector par = getPAR_cpp(mean_x, var_x, NA_REAL, "katz");
+
+        double a_hat = par["a"];
+        double b_hat = par["b"];
+
+        if (b_hat < 0.0) {
+            // devo "arrotondare" M in modo che sia intera
+            // Supporto intero massimale delle obs
+            const double M = std::max(
+                std::round(-a_hat / b_hat),
+                static_cast<double>(Rcpp::max(x))
+            );
+
+            // conservo media campionaria (è la varianza che si approx)
+            const double p_hat = mean_x / M;
+
+            b_hat = -p_hat / (1.0 - p_hat);
+            a_hat = -M * b_hat;
+        }
+
+        invalid = 0;
+        for(int i = 0; i < B; i++){
+            niter = 0;
+
+            do {
+                Rcpp::checkUserInterrupt();
+
+                NumericVector xb = rkatz(n, a_hat, b_hat);
+                s_boot[i] = SMC_Cpp(xb,method)[0];
+                ++niter;
+            } while (!R_FINITE(s_boot[i])  && niter < 10);
+            if (!R_FINITE(s_boot[i])) ++invalid;
+        }
     }
 
-    return s_temp;
+    // print the number of invalid bootstrap statistics
+    if (invalid > 0) Rcpp::warning("%d of %d bootstrap statistics are undefined.",invalid, B);
+
+    return s_boot;
 }
 
 
@@ -494,11 +693,14 @@ bool all_equal(NumericVector x) {
 //' @noRd
 // [[Rcpp::export]]
 NumericVector gen_boot_poisson(int n, double mean_x) {
+    int niter = 0;
     NumericVector xb(n);
+    Rcpp::checkUserInterrupt();
 
     do {
         xb = Rcpp::rpois(n, mean_x);
-    } while (all_equal(xb));
+        niter++;
+    } while (all_equal(xb) && niter < 10);
 
     return xb;
 }
@@ -513,11 +715,14 @@ NumericVector gen_boot_poisson(int n, double mean_x) {
 // [[Rcpp::export]]
 NumericVector gen_boot(NumericVector x) {
     int n = x.length();
+    int niter = 0;
     NumericVector xb(n);
+    Rcpp::checkUserInterrupt();
 
     do {
         xb = RcppArmadillo::sample(x,n,true);
-    } while (all_equal(xb));
+        niter++;
+    } while (all_equal(xb) && niter < 10);
 
     return xb;
 }
@@ -762,61 +967,122 @@ NumericVector sortunique(NumericVector v) {
 //' This is an internal function, it will be excluded in future versions.
 //' @noRd
 //[[Rcpp::export]]
-DataFrame ecdfcpp(NumericVector eval, NumericVector x) {
-     // Valori unici ordinati in eval
-     NumericVector samp = sortunique(eval);
+DataFrame ecdfcpp(Rcpp::NumericVector eval,
+                        Rcpp::NumericVector x) {
 
-     int n = samp.size();
-     int m = x.size();
-     int count = 0;
+    // if (x.size() == 0)
+    //     Rcpp::stop("x must not be empty.");
 
-     // Vettore per le frequenze cumulate
-     IntegerVector abs(n);
-     // Vettore per le probabilità puntuali
-     NumericVector probs(n);
-     // Vettore per le frequenze cumulate relative
-     NumericVector relcum(n);
-     // Vettore per la probabilità di fallback
-     NumericVector fallback_probs(n);
+    // if (x.size() > std::numeric_limits<int>::max())
+    //     Rcpp::stop("x is too long for integer cumulative counts.");
 
-     // Calcola la probabilità relativa cumulata e la probabilità di fallback
-     double min_prob = probs[0];
-     relcum[0] = probs[0];
+    for (double v : x)
+        if (!R_FINITE(v))
+            Rcpp::stop("x must contain only finite values.");
 
-     for (int i = 0; i < n; ++i){
-         // frequenze assolute cumulate step
-         abs[i] = std::lower_bound(x.begin(), x.end(), samp[i]) - x.begin();
-         count = 0;
-         for (int j = 0; j < m; ++j){
-             if (x[j] == samp[i]) {
-                 count++;
-             }
-         }
+    for (double v : eval)
+        if (std::isnan(v))
+            Rcpp::stop("eval must not contain NA or NaN.");
 
-         // frequenze relative cumulate step
-         probs[i] = (double)count / m;
+    Rcpp::NumericVector sorted_x = Rcpp::clone(x);
+    std::sort(sorted_x.begin(), sorted_x.end());
 
-         // relcum step
-         relcum[i] = relcum[i - 1] + probs[i];
-         // fallback step
-         if (probs[i] == 0) {
-             fallback_probs[i] = min_prob;
-         } else {
-             fallback_probs[i] = probs[i];
-         }
-         if (probs[i] > 0) {
-             min_prob = probs[i];
-         }
-     }
+    Rcpp::NumericVector points = Rcpp::unique(eval);
+    std::sort(points.begin(), points.end());
 
-     return DataFrame::create(
-         Named("value") = samp,
-         Named("abscum") = abs,
-         Named("relcum") = relcum,
-         Named("probability") = probs,
-         Named("fallback") = fallback_probs
-     );
+    const double m = static_cast<double>(x.size());
+    const R_xlen_t n = points.size();
+
+    Rcpp::IntegerVector abscum(n);
+    Rcpp::NumericVector probability(n), relcum(n), fallback(n);
+
+    double last_positive = 0.0;
+
+    for (R_xlen_t i = 0; i < n; ++i) {
+        if (i % 4096 == 0)
+            Rcpp::checkUserInterrupt();
+
+        const auto lo = std::lower_bound(
+            sorted_x.begin(), sorted_x.end(), points[i]);
+
+        const auto hi = std::upper_bound(
+            sorted_x.begin(), sorted_x.end(), points[i]);
+
+        abscum[i] = static_cast<int>(hi - sorted_x.begin());
+        relcum[i] = abscum[i] / m;
+        probability[i] = static_cast<double>(hi - lo) / m;
+
+        if (probability[i] > 0.0)
+            last_positive = probability[i];
+
+        fallback[i] = last_positive;
+    }
+
+    return Rcpp::DataFrame::create(
+        Rcpp::Named("value") = points,
+        Rcpp::Named("abscum") = abscum,
+        Rcpp::Named("relcum") = relcum,
+        Rcpp::Named("probability") = probability,
+        Rcpp::Named("fallback") = fallback
+    );
 }
+
+
+// vecchia versione (by me)
+// DataFrame ecdfcpp(NumericVector eval, NumericVector x) {
+//      // Valori unici ordinati in eval
+//      NumericVector samp = sortunique(eval);
+//
+//      int n = samp.size();
+//      int m = x.size();
+//      int count = 0;
+//
+//      for (double v : x) if (!R_FINITE(v)) Rcpp::stop("x must contain only finite values.");
+//
+//
+//      IntegerVector abs(n); // Vettore per le frequenze cumulate
+//      NumericVector probs(n); // Vettore per le probabilità puntuali
+//      NumericVector relcum(n); // Vettore per le frequenze cumulate relative
+//      NumericVector fallback_probs(n); // Vettore per la probabilità di fallback
+//
+//      // Calcola la probabilità relativa cumulata e la probabilità di fallback
+//      double min_prob = probs[0];
+//      relcum[0] = probs[0];
+//
+//      for (int i = 0; i < n; ++i){
+//          // frequenze assolute cumulate step
+//          abs[i] = std::lower_bound(x.begin(), x.end(), samp[i]) - x.begin();
+//          count = 0;
+//          for (int j = 0; j < m; ++j){
+//              if (x[j] == samp[i]) {
+//                  count++;
+//              }
+//          }
+//
+//          // frequenze relative cumulate step
+//          probs[i] = (double)count / m;
+//
+//          // relcum step
+//          relcum[i] = relcum[i - 1] + probs[i];
+//          // fallback step
+//          if (probs[i] == 0) {
+//              fallback_probs[i] = min_prob;
+//          } else {
+//              fallback_probs[i] = probs[i];
+//          }
+//          if (probs[i] > 0) {
+//              min_prob = probs[i];
+//          }
+//      }
+//
+//      return DataFrame::create(
+//          Named("value") = samp,
+//          Named("abscum") = abs,
+//          Named("relcum") = relcum,
+//          Named("probability") = probs,
+//          Named("fallback") = fallback_probs
+//      );
+// }
 
 
 //' Harris-McCabe score statistic to test for dependence in an integer autoregressive process
