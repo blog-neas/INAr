@@ -108,3 +108,19 @@ test_that("GP bootstrap rejects invalid moment parameters", {
     expect_error(gp_smc_boot(rep(c(0, 1, 1, 2), 100), 1L),
                  "support upper bound of at least 4")
 })
+
+test_that("GP projection is explicit in native code and preserved by SMCtest", {
+    serial <- inar_internal("SMC_parBOOT_Cpp")
+    parallel_boot <- inar_internal("SMC_parBOOT_parallel_Cpp")
+    for (x in list(c(5, 5, 5, 6), rep(c(0, 1, 1, 2), 100))) {
+        expect_error(parallel_boot(x, 9L, 3L, 2L), "kappa|support")
+        expect_error(SMCtest(x, "genpoi", 9L, "par", project_gp = FALSE),
+                     "kappa|support")
+        expected <- inar_with_seed(1, serial(x, 9L, 3L, project_gp = TRUE))
+        expect_true(all(is.finite(expected)))
+        expect_equal(inar_with_seed(1, parallel_boot(x, 9L, 3L, 2L, project_gp = TRUE)),
+                     expected, tolerance = 1e-12)
+        actual <- inar_with_seed(1, SMCtest(x, "genpoi", 9L, "par", saveboot = TRUE))
+        expect_identical(actual$bootvec, expected)
+    }
+})

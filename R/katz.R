@@ -9,16 +9,14 @@
 #' @details
 #' The Katz family is defined by Sun and McCabe as:
 #'
-#'$$
-#' p_{j+1} / p_j = (a + b j) / (j + 1), j = 0, 1, 2, ...
-#'$$
+#' \deqn{p_{j+1} / p_j = (a + b j) / (j + 1), \quad j = 0, 1, 2, \ldots}
 #'
 #' with a > 0 and b < 1.
 #'
 #' Special cases:
 #' - b < 0: Binomial, with m = -a / b and p = b / (b - 1);
 #' - b = 0: Poisson, with lambda = a;
-#' - 0 < b < 1: Negative Binomial, with r = a / b and p = b.
+#' - 0 < b < 1: Negative Binomial, with `size = a / b` and `prob = 1 - b` in R.
 #'
 #' @export
 dkatz <- function(x, a, b, log = FALSE, tol = 1e-10) {

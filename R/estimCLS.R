@@ -31,6 +31,7 @@ estimCLS <- function(X, p, inn) {
     mod <- nnls(crossprod(Xreg), crossprod(Xreg, Yreg))
 
     alphas <- mod[-1]
+    check_thinning(alphas)
     attr(alphas, "names") <- paste0("a",1:p)
 
     mINN <- mod[1] # media innovazioni = termine noto

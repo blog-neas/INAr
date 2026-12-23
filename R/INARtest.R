@@ -5,7 +5,11 @@
 #' @param B integer, the number of bootstrap samples to be generated. The default value is 0, corresponding to no bootstrap samples.
 #' @param method character, the type of test to be performed, the alternatives are "par" or "semipar".
 #' @param saveboot logical, if TRUE the bootstrap replicates are saved in the output object (only if B > 0).
-#' @return A number.
+#' @param inn Optional alias for `scoretype`. If both are supplied they must agree.
+#' @param project_gp For parametric generalized Poisson bootstrap, project
+#'   inadmissible moment estimates onto the admissible region. Set to `FALSE`
+#'   to reject them instead.
+#' @return An object of class `INARtest`.
 #'
 #' @details
 #' The function performs the Sun-McCabe (SMC) tests for the INAR(1) model.
@@ -18,15 +22,20 @@
 #' # SMCtest(X = rpois(100,2), type = "semiparametric", B = 0)
 #'
 #' @export
-SMCtest <- function(X, scoretype = "poi", B = 0, method = NA, saveboot = FALSE){
-    if(!all(X == as.integer(X))) X <- as.integer(X)
-    if(!is.integer(B)) B <- as.integer(B)
-
-    stopifnot(scoretype %in% info_inn$inn, B >= 0)
-    stopifnot(is.na(method) | method %in% c("par","semipar"))
-    if(B > 0 & is.na(method)) stop("Specify the method: 'par' or 'semipar'")
-    stopifnot(all(X == as.integer(X)), !all(X == X[1]), is.integer(B))
-    if(scoretype == "negbin" & var(X) <= mean(X)){
+SMCtest <- function(X, scoretype = "poi", B = 0, method = NA, saveboot = FALSE,
+                    inn = NULL, project_gp = TRUE){
+    check_series(X)
+    check_integer(B)
+    if (!is.null(inn)) {
+        if (!missing(scoretype) && !identical(scoretype, inn))
+            stop("'inn' and 'scoretype' must agree.")
+        scoretype <- inn
+    }
+    stopifnot(length(scoretype) == 1L, scoretype %in% info_inn$inn[which(info_inn$smc)],
+              length(method) == 1L, is.na(method) || method %in% c("par","semipar"),
+              is.logical(project_gp), length(project_gp) == 1L, !is.na(project_gp))
+    if(B > 0 && is.na(method)) stop("Specify the method: 'par' or 'semipar'")
+    if(scoretype == "negbin" && var(X) <= mean(X)){
         stop("Underdispersion detected: Negative Binomial test not applicable (var <= mean).\n Try switching to generalized Poisson distribution.");
     }
 
@@ -37,17 +46,17 @@ SMCtest <- function(X, scoretype = "poi", B = 0, method = NA, saveboot = FALSE){
         B = B
     ))
 
-    if(B > 0 & method == "par" & !OUT$check) stop(paste("The selected innovation distribution (",scoretype,") is not available for the parametric SMC bootstrap test",sep=""))
     OUT$data.name = deparse1(substitute(X)) # deparse(args(X))
 
     smc_est <- SMC_Cpp(X, OUT$inn_num)
+    if (!all(is.finite(smc_est))) stop("The observed SMC statistic is undefined.")
     OUT$statistic <- c(S = smc_est[1])
     OUT$p.value <- smc_est[2]
 
     if(B > 0){
         # perform bootstrap test
         if(method == "par"){
-            smc_boot <- SMC_parBOOT_Cpp(X, B, OUT$inn_num)
+            smc_boot <- SMC_parBOOT_Cpp(X, B, OUT$inn_num, project_gp = project_gp)
         }else if(method == "semipar"){
             smc_boot <- SMC_semiparBOOT_Cpp(X, B, OUT$inn_num)
         }else{
@@ -55,7 +64,7 @@ SMCtest <- function(X, scoretype = "poi", B = 0, method = NA, saveboot = FALSE){
         }
 
 
-        # DA CAMBIARE SIA QUI CHE IN PRINT
+        if (!all(is.finite(smc_boot))) stop("Undefined SMC bootstrap statistics.")
         OUT$statistic.boot <- c(Sb = mean(smc_boot))
         # Boot diagnostic
         # OUT$mean.boot <- c(mean_Sb = mean(smc_boot))
@@ -91,7 +100,7 @@ SMCtest <- function(X, scoretype = "poi", B = 0, method = NA, saveboot = FALSE){
 #'
 #' @export
 DItest <- function(X){ # , inn = "poi"
-    if(!all(X == as.integer(X))) X <- as.integer(X)
+    check_series(X)
 
     n <- length(X)
     est <- estimYW(X, p = 1)
@@ -137,7 +146,7 @@ DItest <- function(X){ # , inn = "poi"
 #' @export
 ZItest <- function(X,type = "pv"){ # , inn = "poi"
     stopifnot(type %in% c("pv","vdb"))
-    if(!all(X == as.integer(X))) X <- as.integer(X)
+    check_series(X)
     # stopifnot(inn %in% info_inn$inn)
 
     n <- length(X)
@@ -199,7 +208,7 @@ ZItest <- function(X,type = "pv"){ # , inn = "poi"
 #' @export
 ZIDItest <- function(X, type = "pv"){
     stopifnot(type %in% c("pv","vdb"))
-    if(!all(X == as.integer(X))) X <- as.integer(X)
+    check_series(X)
     # stopifnot(inn %in% info_inn$inn)
 
     n <- length(X)
@@ -268,9 +277,10 @@ ZIDItest <- function(X, type = "pv"){
 #'
 #' @export
 IPtest <- function(X, B1 = 399, B2 = 399, inn = "poi", saveboot = FALSE) {
-    if(!all(X == as.integer(X))) X <- as.integer(X)
+    check_series(X)
+    check_integer(B1, 1L)
+    check_integer(B2, 2L)
 
-    n <- length(X)
     OUT <- get_info(list(
         test = "ip",
         inn = inn,
@@ -280,10 +290,12 @@ IPtest <- function(X, B1 = 399, B2 = 399, inn = "poi", saveboot = FALSE) {
     OUT$data.name = deparse1(substitute(X))
 
     smc_est <- SMC_Cpp(X, OUT$inn_num)
+    if (!all(is.finite(smc_est))) stop("The observed SMC statistic is undefined.")
     OUT$statistic <- c(S = smc_est[1])
     OUT$p.value <- smc_est[2]
 
     Sdb <- SMC_doubleBOOT_Cpp(X,B1, B2, OUT$inn_num)
+    if (!all(is.finite(Sdb$z))) stop("Undefined double bootstrap statistics.")
     OUT$statistic.boot <- c(Sb = mean(Sdb$z))
     # EXPERIMENTAL: the test statistic is not well-posed, TO DO FROM SCRATCH!
     OUT$p.value.boot <- mean(abs(Sdb$z) > abs(smc_est[1]), na.rm = TRUE)
@@ -334,10 +346,8 @@ IPtest <- function(X, B1 = 399, B2 = 399, inn = "poi", saveboot = FALSE) {
 #'
 #' @export
 HMCtest <- function(X, B = 0, saveboot = FALSE){
-    if(!all(X == as.integer(X))) X <- as.integer(X)
-    if(!is.integer(B)) B <- as.integer(B)
-
-    stopifnot(all(X == as.integer(X)), !all(X == X[1]), is.integer(B))
+    check_series(X)
+    check_integer(B)
 
     OUT <- get_info(list(
         test = "hmc",
@@ -349,11 +359,13 @@ HMCtest <- function(X, B = 0, saveboot = FALSE){
     OUT$data.name = deparse1(substitute(X)) # deparse(args(X))
 
     hmc_est <- HMC_Cpp(X)
+    if (!all(is.finite(hmc_est))) stop("The observed HMC statistic is undefined.")
     OUT$statistic <- c(S = hmc_est[1])
     OUT$p.value <- hmc_est[2]
 
     if(B > 0){
         hmc_boot <- HMC_BOOT_Cpp(X, B)
+        if (!all(is.finite(hmc_boot))) stop("Undefined HMC bootstrap statistics.")
 
 
         # DA CAMBIARE SIA QUI CHE IN PRINT

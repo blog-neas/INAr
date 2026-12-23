@@ -15,12 +15,17 @@
 #' # example
 #' @export
 genMINAR <- function(n, m, A_list, lambdas, inn="poi", burnout=500){
+    check_integer(n, 1L)
+    check_integer(m, 1L)
+    check_integer(burnout)
     stopifnot(inn %in% c("poi"))
-    lags <- length(A_list)
-    inn <- tolower(inn)
-    s <- n + burnout
-
-    resid_ <- matrix(NA,s,m)
+    s <- as.double(n) + burnout
+    check_integer(s, 1L)
+    stopifnot(is.list(A_list), length(A_list) > 0L)
+    for (A in A_list) {
+        stopifnot(is.matrix(A), is.numeric(A), all(dim(A) == m),
+                  all(is.finite(A)), all(A >= 0 & A <= 1))
+    }
 
     # Check for stationarity
     A_sum <- Reduce("+", A_list)
@@ -30,28 +35,16 @@ genMINAR <- function(n, m, A_list, lambdas, inn="poi", burnout=500){
         stop(paste("The resulting process is NOT stationary: specrtal radius =", round(rho, 3)))
     }
 
-    X <- matrix(0, nrow = s, ncol = m)
-
-    # Poisson marginal
-    if(inn == "poi"){
-        stopifnot(length(lambdas) == m)
-
-        resid_ <- matrix(0, nrow = s, ncol = m)
-        for(j in 1:m){
-            resid_[,j] <- rpois(s, lambdas[j])
-        }
-    }
-    else{
-        stop("please specify one of the available distributions", call. = FALSE)
+    stopifnot(length(lambdas) == m, all(is.finite(lambdas)), all(lambdas >= 0))
+    resid_ <- matrix(0, nrow = s, ncol = m)
+    for(j in seq_len(m)){
+        resid_[,j] <- rpois(s, lambdas[j])
     }
 
     X <- MINARp_gen_cpp(resid_, A_mat)
-
-    # X_sim <- X[(burnout+1):s,]
-    # Maximum-based trasformation
-    # X_max <- apply(X_sim, 1, max)
-
-    return(list(X=X[(burnout+1):s,],res=resid_[(burnout+1):s,], M = apply(X[(burnout+1):s,], 1, max)))
+    keep <- burnout + seq_len(n)
+    X <- X[keep, , drop = FALSE]
+    list(X = X, res = resid_[keep, , drop = FALSE], M = apply(X, 1, max))
 }
 
 # example
@@ -103,6 +96,8 @@ estimMYW <- function(X, p, inn = "poi", ...) {
     X <- as.matrix(X)
     n <- nrow(X)
     m <- ncol(X)
+    check_integer(p, 1L)
+    stopifnot(p < n)
 
     # Media campionaria
     mu_hat <- colMeans(X)
@@ -130,9 +125,10 @@ estimMYW <- function(X, p, inn = "poi", ...) {
 
     for (i in 1:p) {
         for (j in 1:p) {
-            lag_ij <- abs(i - j)
+            # Cov(X[t-i], X[t-j]) = Gamma(j-i), with Gamma(-h) = t(Gamma(h)).
+            block <- Gamma_list[[abs(i - j) + 1L]]
             G_block[((i - 1) * m + 1):(i * m),
-                    ((j - 1) * m + 1):(j * m)] <- Gamma_list[[lag_ij + 1]]
+                    ((j - 1) * m + 1):(j * m)] <- if (i > j) t(block) else block
         }
     }
 
@@ -143,20 +139,15 @@ estimMYW <- function(X, p, inn = "poi", ...) {
     A_list <- vector("list", p)
     names(A_list) <- paste0("A", 1:p)
 
-    # CORREZIONE: ho fatto t(A_hat) perchè mi venivano i valori extradiagonali
-    # invertiti rispetto alla realtà delle serie generate
-    # da capire la fonte del bug!
+    # The generator indexes coefficients by source row and destination column.
     for (k in 1:p) {
-        A_list[[k]] <- t(A_hat[, ((k - 1) * m + 1):(k * m)])
+        A_list[[k]] <- t(A_hat[, ((k - 1) * m + 1):(k * m), drop = FALSE])
     }
 
     # Stima lambda (innovazioni Poisson)
     if(inn == "poi") {
         stopifnot(length(mu_hat) == m)
-        lambda_hat <- mu_hat
-        for (k in 1:p) {
-            lambda_hat <- lambda_hat - A_list[[k]] %*% mu_hat
-        }
+        lambda_hat <- (diag(m) - t(Reduce("+", A_list))) %*% mu_hat
     } else if(inn == "bvpoi") {
         # check NON VA
         # a <- mu_hat[1] - A_list[[1]][1, ] %*% mu_hat

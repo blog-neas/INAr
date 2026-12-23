@@ -9,6 +9,14 @@ test_that("Poisson SMC equals the independently computed score and upper tail", 
     expect_identical(actual$alternative, "greater")
 })
 
+test_that("the SMC innovation alias agrees with scoretype and rejects conflicts", {
+    x <- rep(c(0, 1, 2, 5, 8), 10)
+    expect_identical(SMCtest(x, inn = "katz"), SMCtest(x, scoretype = "katz"))
+    expect_error(SMCtest(x, scoretype = "poi", inn = "katz"), "must agree")
+    expect_error(SMCtest(x, B = 2.5, method = "par"))
+    expect_error(SMCtest(c(0, 1, 1, 1), inn = "genpoi"), "statistic")
+})
+
 test_that("Katz SMC agrees with probability ratios from an independent NB PMF", {
     x <- rep(c(0, 1, 2, 5, 8), 8)
     mu <- mean(x)

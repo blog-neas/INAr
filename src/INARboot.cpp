@@ -3,12 +3,15 @@
 
 #include <RcppArmadilloExtensions/sample.h>
 #include <Rcpp.h>
+#include "GeneralizedPoisson.h"
 #include <algorithm>
 #include <cmath>
 #include <vector>
 #include <limits>
 
 // Implemented within the package
+bool all_equal(Rcpp::NumericVector x);
+Rcpp::NumericVector gen_boot(Rcpp::NumericVector x);
 Rcpp::NumericVector rkatz(double n, double a, double b, double tol = 1e-10);
 Rcpp::NumericVector getPAR_cpp(double mINN, double vINN, double m3INN, std::string inn, double tol = 1e-10);
 
@@ -313,7 +316,7 @@ NumericVector SMC_Cpp(const NumericVector& x, unsigned int method){
 
     out[0] = stat/std::sqrt(static_cast<double>(n));
     // pnorm arguments: q, mean, sd, lower_tail, log_p
-    out[1] = 1 - R::pnorm(out[0],0.0, 1.0, 1, 0);
+    out[1] = R::pnorm(out[0], 0.0, 1.0, 0, 0);
 
     return out;
 }
@@ -329,37 +332,19 @@ NumericVector SMC_Cpp(const NumericVector& x, unsigned int method){
 //' @noRd
 // [[Rcpp::export]]
 NumericVector SMC_semiparBOOT_Cpp(NumericVector x, int B, unsigned int method){
-    int n = x.length();
+    if (B < 0 || method < 1 || method > 4)
+        Rcpp::stop("Invalid bootstrap count or SMC method.");
+    if (B > 0 && all_equal(x)) Rcpp::stop("A non-constant sample is required.");
+
     int invalid = 0;
-    unsigned int niter;
     NumericVector s_boot(B);
-
-    for(int i = 0; i < B; i++){
-
-        NumericVector xb(n);
-        niter = 0;
-        // print(xb);
-
-        // check!
-        LogicalVector id(n);
-        do {
-            Rcpp::checkUserInterrupt();
-
-            // reset xb
-            std::fill(xb.begin(), xb.end(), 0.0);
-            id = xb==xb[0];
-
-            while(Rcpp::all(id).is_true()) {
-                xb = RcppArmadillo::sample(x,n,true);
-                id = xb==xb[0];
-            }
-
-            s_boot[i] = SMC_Cpp(xb,method)[0];
-
-            niter += 1;
-
-            // con false esce, con true resta
-        } while (!R_FINITE(s_boot[i])  && niter < 10);
+    for (int i = 0; i < B; ++i) {
+        for (int attempt = 0; attempt < 10; ++attempt) {
+            NumericVector xb = gen_boot(x);
+            while (all_equal(xb)) xb = gen_boot(x);
+            s_boot[i] = SMC_Cpp(xb, method)[0];
+            if (R_FINITE(s_boot[i])) break;
+        }
         if (!R_FINITE(s_boot[i])) ++invalid;
     }
     // print the number of invalid bootstrap statistics
@@ -374,11 +359,16 @@ NumericVector SMC_semiparBOOT_Cpp(NumericVector x, int B, unsigned int method){
 //' @param x NumericVector
 //' @param B int
 //' @param method unsigned int
+//' @param project_gp Project inadmissible generalized Poisson moment estimates.
 //' @details
 //' This is an internal function, it will be excluded in future versions.
 //' @noRd
 // [[Rcpp::export]]
-NumericVector SMC_parBOOT_Cpp(NumericVector x, int B, unsigned int method){
+NumericVector SMC_parBOOT_Cpp(NumericVector x, int B, unsigned int method,
+                              bool project_gp = false){
+    if (B < 0 || method < 1 || method > 4)
+        Rcpp::stop("Invalid bootstrap count or SMC method.");
+    if (B == 0) return NumericVector(0);
     int n = x.length();
     int invalid = 0;
     unsigned int niter;
@@ -434,184 +424,21 @@ NumericVector SMC_parBOOT_Cpp(NumericVector x, int B, unsigned int method){
         }
     }
     if(method==3){
-        // GENPOI
-        invalid = 0;
-
-        const double ratio = std::sqrt(mean_x / var_x);
-        double lambda = mean_x * ratio;
-        double kappa = 1.0 - ratio;
-
-        const double k_low = (mean_x < 4.0)
-            ? std::max(-1.0, -mean_x / (4.0 - mean_x))
-                : -1.0;
-
-        if (kappa <= k_low) {
-
-            // Adaptive margin to avoid crossing zero
-            // when the sample mean is very small.
-            const double margin = std::min(
-                1e-3,
-                -0.5 * k_low
-            );
-
-            kappa = k_low + margin;
-            lambda = mean_x * (1.0 - kappa);
-        }
-
-        if (!R_FINITE(lambda) || lambda <= 0 ||
-            !R_FINITE(kappa) || kappa <= -1 || kappa >= 1) {
-            Rcpp::stop(
-                "Generalized Poisson requires finite lambda > 0 "
-                "and -1 < kappa < 1."
-            );
-        }
-
-        const double log_lambda = std::log(lambda);
-        double m = R_PosInf;
-
-        if (kappa < 0.0) {
-
-            // Massimo intero tale che lambda + kappa*m > 0.
-            m = std::ceil(-lambda / kappa) - 1.0;
-
-            if (!R_FINITE(m) || m < 4) {
-                Rcpp::stop(
-                    "The underdispersed generalized Poisson "
-                    "requires a finite support upper bound of at least 4."
-                );
-            }
-        }
-
-        invalid = 0;
-        for(int i = 0; i < B; i++){
+        inar::GeneralizedPoisson gp;
+        gp.fit(mean_x, var_x, project_gp);
+        for (int i = 0; i < B; ++i) {
             niter = 0;
             do {
                 Rcpp::checkUserInterrupt();
-
-                NumericVector xb(n);
-
-                if (kappa == 0.0) {
-
-                    // La GP coincide con una Poisson.
-                    xb = Rcpp::rpois(n, lambda);
-
-                } else {
-                    for (int j = 0; j < n; ++j) {
-
-                    const double log_u = std::log(R::runif(0.0, 1.0));
-                    // log(P(X = 0)) = -lambda
-                    double log_cdf = -lambda;
-                    int xx = 0;
-
-                    // calcolo log p_kap = log_lam +(k-1)log(lam+kap*k) -(lam+kap*k) -logGamma(k+1).
-                    while (log_u > log_cdf) {
-
-                        // non dovrebbe mai succedere
-                        if (kappa < 0.0 && static_cast<double>(xx) >= m) {
-                            Rcpp::stop(
-                                "Finite GP support exhausted: "
-                                "an explicit normalization policy is required."
-                            );
-                        }
-
-                        ++xx;
-
-                        const double z = lambda + kappa * xx;
-
-                        if (!R_FINITE(z) || z <= 0.0) {
-                            Rcpp::stop(
-                                "Generalized Poisson inversion "
-                                "left its valid support."
-                            );
-                        }
-
-                        const double log_mass = log_lambda + (xx - 1.0) * std::log(z) - z - std::lgamma(xx + 1.0);
-
-                        if (!R_FINITE(log_mass)) {
-                            Rcpp::stop(
-                                "Non-finite generalized Poisson log probability."
-                            );
-                        }
-
-                        // Somma delle probabilità in scala logaritmica.
-                        const double larger = std::max(log_cdf, log_mass);
-
-                        const double smaller = std::min(log_cdf, log_mass);
-
-                        const double next_cdf = larger + std::log1p(std::exp(smaller - larger));
-
-                        if (!R_FINITE(next_cdf) || next_cdf <= log_cdf) {
-                            Rcpp::stop(
-                                "Generalized Poisson cumulative probability "
-                                "stalled numerically."
-                            );
-                        }
-
-                        log_cdf = next_cdf;
-                    }
-
-                    xb[j] = xx;
+                NumericVector xb = gp.kappa == 0 ? Rcpp::rpois(n, gp.lambda) : gp.uniforms(n);
+                if (gp.kappa != 0) {
+                    for (double& value : xb) value = gp.quantile(value);
                 }
-            }
-
-                // OLD SYSTEM:
-                // for(int j = 0; j < n; j++){
-                //     double mys = exp(-lambda);
-                //     double myp = mys;
-                //     int xx = 0;
-                //     double u = R::runif(0,1);
-                //     while(u > mys){
-                //         xx++;
-                //         double myc = lambda + kappa * (xx - 1);
-                //         myp = w * myc * pow(1 + kappa/myc, xx - 1) * myp * pow(xx,-1);
-                //         mys = mys + myp;
-                //     }
-                //     xb[j] = xx;
-                // }
-
-                s_boot[i] = SMC_Cpp(xb,method)[0];
+                s_boot[i] = SMC_Cpp(xb, method)[0];
                 ++niter;
             } while (!R_FINITE(s_boot[i]) && niter < 10);
             if (!R_FINITE(s_boot[i])) ++invalid;
         }
-
-        // for(int i = 0; i < B; i++){
-        //     niter = 0;
-        //     NumericVector xb(n);
-        //     LogicalVector id(n);
-        //     do {
-        //         id = xb==xb[0];
-        //
-        //
-        //         while(Rcpp::all(id).is_true()) {
-        //             // SOLO CASO GENPOI
-        //             double lambda = sqrt(pow(mean_x,3)/var_x); // is theta in genUniGpois()
-        //             double kappa = 1 - sqrt(mean_x/var_x); // is lambda in genUniGpois()
-        //             double w = exp(-kappa);
-        //             // NumericVector myset(n);
-        //             for(int j = 0; j < n; j++){
-        //                 double mys = exp(-lambda);
-        //                 double myp = mys;
-        //                 int xx = 0;
-        //                 double u = R::runif(0,1);
-        //                 while(u > mys){
-        //                     xx++;
-        //                     double myc = lambda + kappa * (xx - 1);
-        //                     myp = w * myc * pow(1 + kappa/myc, xx - 1) * myp * pow(xx,-1);
-        //                     mys = mys + myp;
-        //                 }
-        //                 xb[j] = xx;
-        //             }
-        //             id = xb==xb[0];
-        //         }
-        //
-        //         s_boot[i] = SMC_Cpp(xb,method)[0];
-        //
-        //         niter += 1;
-        //         // con false esce, con true resta
-        //     } while ( std::isnan(s_boot[i]) & (niter < 10) );
-        // }
-
     }
     if(method==4){
         // KATZ
@@ -1110,10 +937,9 @@ NumericVector HMC_Cpp(NumericVector x) {
 
      NumericVector x_full(x.size() + x2.size());
 
-     // Merge the vectors using the merge function
-     std::merge(x.begin(), x.end(), x2.begin(), x2.end(),
-                x_full.begin());
-     // std::cout << x_full << std::endl;
+     // Observations are in time order. Sort only after concatenation.
+     std::copy(x.begin(), x.end(), x_full.begin());
+     std::copy(x2.begin(), x2.end(), x_full.begin() + x.size());
 
      NumericVector eval = sortunique(x_full);
      // std::cout << eval << std::endl;
@@ -1152,7 +978,7 @@ NumericVector HMC_Cpp(NumericVector x) {
      double stat = NUM/(sd_x*sd_g);
 
      out[0] = stat/sqrt(n);
-     out[1] = 1 - R::pnorm(out[0],0.0, 1.0, 1, 0);
+     out[1] = R::pnorm(out[0], 0.0, 1.0, 0, 0);
      // std::cout << out[0] << std::endl;
 
      return out;
@@ -1167,34 +993,17 @@ NumericVector HMC_Cpp(NumericVector x) {
 //' @noRd
 // [[Rcpp::export]]
 NumericVector HMC_BOOT_Cpp(NumericVector x, int B) {
-     int n = x.length();
-     unsigned int niter;
-
+     if (B < 0) Rcpp::stop("B must be non-negative.");
+     if (B > 0 && all_equal(x)) Rcpp::stop("A non-constant sample is required.");
      NumericVector s_temp(B);
-     for(int i = 0; i < B; i++){
-
-         NumericVector xb(n);
-         niter = 0;
-         // print(xb);
-
-         LogicalVector id(n);
-         do {
-             id = xb==xb[0];
-
-             while(Rcpp::all(id).is_true()) {
-                 xb = RcppArmadillo::sample(x,n,true);
-                 id = xb==xb[0];
-             }
-
+     for (int i = 0; i < B; ++i) {
+         for (int attempt = 0; attempt < 10; ++attempt) {
+             NumericVector xb = gen_boot(x);
+             while (all_equal(xb)) xb = gen_boot(x);
              s_temp[i] = HMC_Cpp(xb)[0];
-
-             niter += 1;
-
-             // con false esce, con true resta
-         } while ( std::isnan(s_temp[i]) & (niter < 10) );
+             if (R_FINITE(s_temp[i])) break;
+         }
      }
-
-     // std::cout << s_temp << std::endl;
      return s_temp;
 }
 

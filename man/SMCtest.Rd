@@ -4,7 +4,15 @@
 \alias{SMCtest}
 \title{Perform Sun-McCabe INAR(1) tests.}
 \usage{
-SMCtest(X, scoretype = "poi", B = 0, method = NA, saveboot = FALSE)
+SMCtest(
+  X,
+  scoretype = "poi",
+  B = 0,
+  method = NA,
+  saveboot = FALSE,
+  inn = NULL,
+  project_gp = TRUE
+)
 }
 \arguments{
 \item{X}{vector, the observed series of counts.}
@@ -16,9 +24,15 @@ SMCtest(X, scoretype = "poi", B = 0, method = NA, saveboot = FALSE)
 \item{method}{character, the type of test to be performed, the alternatives are "par" or "semipar".}
 
 \item{saveboot}{logical, if TRUE the bootstrap replicates are saved in the output object (only if B > 0).}
+
+\item{inn}{Optional alias for \code{scoretype}. If both are supplied they must agree.}
+
+\item{project_gp}{For parametric generalized Poisson bootstrap, project
+inadmissible moment estimates onto the admissible region. Set to \code{FALSE}
+to reject them instead.}
 }
 \value{
-A number.
+An object of class \code{INARtest}.
 }
 \description{
 Perform Sun-McCabe INAR(1) tests.

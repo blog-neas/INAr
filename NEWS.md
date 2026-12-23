@@ -1,3 +1,10 @@
+# INAr 0.4.1
+
+* [LP] Updated the testthat() functions.
+
+* [LP] Minor bug fixes, especially in the C++ code.
+
+
 # INAr 0.4.0
 
 * [LP] Moved `dkatz()`, `pkatz()`, `qkatz()` and `rkatz()` to an Rcpp implementation while retaining their R interfaces. Improved handling of the Poisson, finite-support and degenerate cases.

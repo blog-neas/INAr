@@ -18,8 +18,8 @@ INAR <- function(X, p, inn="poi", method = "CLS"){
     inn <- trimws(tolower(inn))
     stopifnot(inn %in% info_inn$inn)
 
-    stopifnot(all(X == as.integer(X)))
-    stopifnot(all(X >= 0))
+    check_series(X)
+    check_integer(p, 1L)
     stopifnot(p < n)
     if(inn == "negbin" & var(X) <= mean(X)){ stop( "Data are underdispersed. Only overdispersed data allowed for the Negative Binomial case.", "Consider consider using the katz distribution." ) }
 
@@ -48,6 +48,7 @@ INAR <- function(X, p, inn="poi", method = "CLS"){
     }
 
     a_hat <- est$alphas
+    check_thinning(a_hat)
     par_hat <- est$par
 
     # resid <- Xresid(X = X, alphas = a_hat, mINN = est$meanINN, vINN = est$varINN)

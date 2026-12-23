@@ -1,4 +1,5 @@
 #include <Rcpp.h>
+#include "GeneralizedPoisson.h"
 #include <algorithm>
 #include <cmath>
 #include <string>
@@ -63,8 +64,8 @@ NumericVector getKatzParameters(double mINN, double vINN, double tol = 1e-10) {
 
 // [[Rcpp::export]]
 NumericVector getPAR_cpp(double mINN, double vINN,  double m3INN, std::string inn, double tol = 1e-10) {
-    if (!R_FINITE(mINN) || !R_FINITE(vINN) || mINN < 0 || vINN <= 0) {
-        stop("Innovation moments must be finite and non-negative.");
+    if (!R_FINITE(mINN) || !R_FINITE(vINN) || mINN <= 0 || vINN <= 0) {
+        stop("Innovation mean and variance must be finite and positive.");
     }
 
     if (!R_FINITE(tol) || tol < 0) {
@@ -107,14 +108,14 @@ NumericVector getPAR_cpp(double mINN, double vINN,  double m3INN, std::string in
         return NumericVector::create(_["gamma"] = gamma, _["pi"] = pi);
     } else if (inn == "genpoi") {
 
-        const double kappa = 1.0 - sqrt(mINN/vINN);
-        const double lambda = mINN*sqrt(mINN/vINN);
-
-        return NumericVector::create(_["lambda"] = lambda, _["kappa"] = kappa);
+        inar::GeneralizedPoisson gp;
+        gp.fit(mINN, vINN, false);
+        return NumericVector::create(_["lambda"] = gp.lambda, _["kappa"] = gp.kappa);
     } else if (inn == "katz") {
         return getKatzParameters(mINN, vINN, tol);
     } else if (inn == "zip") {
-        const double lambda = mINN + vINN/mINN - 1.0;
+        if (vINN < mINN) stop("ZIP moments require variance >= mean.");
+        const double lambda = mINN + (vINN/mINN - 1.0);
         const double sigma = 1.0 - mINN/lambda;
 
         return NumericVector::create(_["lambda"] = lambda, _["sigma"] = sigma);
@@ -151,7 +152,7 @@ NumericVector getPAR_cpp(double mINN, double vINN,  double m3INN, std::string in
         if (nu < 0.0) nu = 0.0;
         return NumericVector::create(_["gamma"] = gamma, _["pi"] = pi, _["nu"] = nu);
     } else if (inn == "bin") {
-
+        if (vINN >= mINN) stop("Binomial moments require variance < mean.");
         const double n_raw = mINN / (1.0 - vINN / mINN);
         const double n = std::max(std::round(n_raw), std::floor(mINN) + 1.0);
         const double p = mINN / n;

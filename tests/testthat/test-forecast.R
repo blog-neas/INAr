@@ -69,6 +69,17 @@ test_that("non-Poisson forecasts use the specified law or explicitly reject it",
     }
 })
 
+test_that("multi-step binomial forecasts propagate innovations through observed lags", {
+    model <- inar_model(c(0.4, 0.2), "bin", c(n = 4, p = 0.5), 2, 1)
+    result <- inar_with_seed(15, predict(model, 3, type = "bootstrap", B = 5000))
+    expected <- predict(model, 3, type = "mean")$forecast
+    expect_equal(length(result$forecast), 3L)
+    expect_true(all(abs(result$forecast - expected) < 0.1))
+    model$alphas <- 0
+    independent <- inar_with_seed(16, predict(model, 3, type = "bootstrap", B = 5000))
+    expect_equal(unname(independent$upper), rep(4, 3))
+})
+
 test_that("forecast input domains are checked without truncating horizons", {
     model <- inar_model()
     expect_error(predict(model, n.ahead = 1.5))

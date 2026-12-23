@@ -30,11 +30,12 @@ SMC_semiparBOOT_Cpp <- function(x, B, method) {
 #' @param x NumericVector
 #' @param B int
 #' @param method unsigned int
+#' @param project_gp Project inadmissible generalized Poisson moment estimates.
 #' @details
 #' This is an internal function, it will be excluded in future versions.
 #' @noRd
-SMC_parBOOT_Cpp <- function(x, B, method) {
-    .Call('_INAr_SMC_parBOOT_Cpp', PACKAGE = 'INAr', x, B, method)
+SMC_parBOOT_Cpp <- function(x, B, method, project_gp = FALSE) {
+    .Call('_INAr_SMC_parBOOT_Cpp', PACKAGE = 'INAr', x, B, method, project_gp)
 }
 
 #' Retry sampling if all values in the sample are equal
@@ -142,6 +143,14 @@ INARforecast_cpp <- function(X, mINN, a, h, B, alpha = 0.95) {
 
 INARp_cpp <- function(resid, a) {
     .Call('_INAr_INARp_cpp', PACKAGE = 'INAr', resid, a)
+}
+
+SMC_semiparBOOT_parallel_Cpp <- function(x, B, method, n_threads = 1L) {
+    .Call('_INAr_SMC_semiparBOOT_parallel_Cpp', PACKAGE = 'INAr', x, B, method, n_threads)
+}
+
+SMC_parBOOT_parallel_Cpp <- function(x, B, method, n_threads = 1L, project_gp = FALSE) {
+    .Call('_INAr_SMC_parBOOT_parallel_Cpp', PACKAGE = 'INAr', x, B, method, n_threads, project_gp)
 }
 
 #' Generate a MINAR(p) series

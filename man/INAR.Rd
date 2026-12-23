@@ -35,25 +35,21 @@ INAR(X, p, inn = "poi", method = "CLS")
 
 \item{method}{estimation method, one of "YW" (Yule-Walker), "CLS" (Conditional Least Squares), "CML" (Conditional Maximum Likelihood), "SP" (Saddlepoint Approximation)}
 
-\item{object, }{an \code{INAR} object}
+\item{object}{An \code{INAR} object.}
 
-\item{...}{further arguments.}
+\item{...}{Additional arguments passed to methods.}
 
-\item{n.ahead}{forecast horizon.}
+\item{n.ahead}{Positive integer forecast horizon.}
 
 \item{type}{either "mean" or "bootstrap".}
 
-\item{B}{number of bootstrap trajectories.}
+\item{B}{Integer number of bootstrap trajectories, at least two.}
 
-\item{level}{prediction interval level.}
+\item{level}{Prediction interval level strictly between zero and one.}
 
 \item{seed}{optional random seed.}
 
-\item{x, }{an \code{INAR} object}
-
-\item{object}{an object of class "INAR".}
-
-\item{..., }{additional options}
+\item{x}{An \code{INAR} object.}
 }
 \value{
 The fitted model, an object of class \code{INAR}

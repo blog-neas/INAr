@@ -15,13 +15,9 @@
 \arguments{
 \item{object}{an \code{INARforecast} object}
 
-\item{...}{further arguments.}
+\item{...}{Additional arguments passed to methods.}
 
 \item{x}{an object of class "INARforecast".}
-
-\item{x, }{an \code{INARforecast} object}
-
-\item{..., }{additional options}
 }
 \value{
 the original object, invisibly.

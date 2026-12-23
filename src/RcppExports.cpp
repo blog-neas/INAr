@@ -50,15 +50,16 @@ BEGIN_RCPP
 END_RCPP
 }
 // SMC_parBOOT_Cpp
-NumericVector SMC_parBOOT_Cpp(NumericVector x, int B, unsigned int method);
-RcppExport SEXP _INAr_SMC_parBOOT_Cpp(SEXP xSEXP, SEXP BSEXP, SEXP methodSEXP) {
+NumericVector SMC_parBOOT_Cpp(NumericVector x, int B, unsigned int method, bool project_gp);
+RcppExport SEXP _INAr_SMC_parBOOT_Cpp(SEXP xSEXP, SEXP BSEXP, SEXP methodSEXP, SEXP project_gpSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
     Rcpp::traits::input_parameter< NumericVector >::type x(xSEXP);
     Rcpp::traits::input_parameter< int >::type B(BSEXP);
     Rcpp::traits::input_parameter< unsigned int >::type method(methodSEXP);
-    rcpp_result_gen = Rcpp::wrap(SMC_parBOOT_Cpp(x, B, method));
+    Rcpp::traits::input_parameter< bool >::type project_gp(project_gpSEXP);
+    rcpp_result_gen = Rcpp::wrap(SMC_parBOOT_Cpp(x, B, method, project_gp));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -221,6 +222,35 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// SMC_semiparBOOT_parallel_Cpp
+Rcpp::NumericVector SMC_semiparBOOT_parallel_Cpp(Rcpp::NumericVector x, int B, unsigned int method, int n_threads);
+RcppExport SEXP _INAr_SMC_semiparBOOT_parallel_Cpp(SEXP xSEXP, SEXP BSEXP, SEXP methodSEXP, SEXP n_threadsSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< Rcpp::NumericVector >::type x(xSEXP);
+    Rcpp::traits::input_parameter< int >::type B(BSEXP);
+    Rcpp::traits::input_parameter< unsigned int >::type method(methodSEXP);
+    Rcpp::traits::input_parameter< int >::type n_threads(n_threadsSEXP);
+    rcpp_result_gen = Rcpp::wrap(SMC_semiparBOOT_parallel_Cpp(x, B, method, n_threads));
+    return rcpp_result_gen;
+END_RCPP
+}
+// SMC_parBOOT_parallel_Cpp
+Rcpp::NumericVector SMC_parBOOT_parallel_Cpp(Rcpp::NumericVector x, int B, unsigned int method, int n_threads, bool project_gp);
+RcppExport SEXP _INAr_SMC_parBOOT_parallel_Cpp(SEXP xSEXP, SEXP BSEXP, SEXP methodSEXP, SEXP n_threadsSEXP, SEXP project_gpSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< Rcpp::NumericVector >::type x(xSEXP);
+    Rcpp::traits::input_parameter< int >::type B(BSEXP);
+    Rcpp::traits::input_parameter< unsigned int >::type method(methodSEXP);
+    Rcpp::traits::input_parameter< int >::type n_threads(n_threadsSEXP);
+    Rcpp::traits::input_parameter< bool >::type project_gp(project_gpSEXP);
+    rcpp_result_gen = Rcpp::wrap(SMC_parBOOT_parallel_Cpp(x, B, method, n_threads, project_gp));
+    return rcpp_result_gen;
+END_RCPP
+}
 // MINARp_gen_cpp
 NumericMatrix MINARp_gen_cpp(NumericMatrix resid, NumericMatrix A);
 RcppExport SEXP _INAr_MINARp_gen_cpp(SEXP residSEXP, SEXP ASEXP) {
@@ -366,7 +396,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_INAr_series_varpv", (DL_FUNC) &_INAr_series_varpv, 3},
     {"_INAr_SMC_Cpp", (DL_FUNC) &_INAr_SMC_Cpp, 2},
     {"_INAr_SMC_semiparBOOT_Cpp", (DL_FUNC) &_INAr_SMC_semiparBOOT_Cpp, 3},
-    {"_INAr_SMC_parBOOT_Cpp", (DL_FUNC) &_INAr_SMC_parBOOT_Cpp, 3},
+    {"_INAr_SMC_parBOOT_Cpp", (DL_FUNC) &_INAr_SMC_parBOOT_Cpp, 4},
     {"_INAr_all_equal", (DL_FUNC) &_INAr_all_equal, 1},
     {"_INAr_gen_boot_poisson", (DL_FUNC) &_INAr_gen_boot_poisson, 2},
     {"_INAr_gen_boot", (DL_FUNC) &_INAr_gen_boot, 1},
@@ -380,6 +410,8 @@ static const R_CallMethodDef CallEntries[] = {
     {"_INAr_INARfitted_cpp", (DL_FUNC) &_INAr_INARfitted_cpp, 3},
     {"_INAr_INARforecast_cpp", (DL_FUNC) &_INAr_INARforecast_cpp, 6},
     {"_INAr_INARp_cpp", (DL_FUNC) &_INAr_INARp_cpp, 2},
+    {"_INAr_SMC_semiparBOOT_parallel_Cpp", (DL_FUNC) &_INAr_SMC_semiparBOOT_parallel_Cpp, 4},
+    {"_INAr_SMC_parBOOT_parallel_Cpp", (DL_FUNC) &_INAr_SMC_parBOOT_parallel_Cpp, 5},
     {"_INAr_MINARp_gen_cpp", (DL_FUNC) &_INAr_MINARp_gen_cpp, 2},
     {"_INAr_getKatzParameters", (DL_FUNC) &_INAr_getKatzParameters, 3},
     {"_INAr_getPAR_cpp", (DL_FUNC) &_INAr_getPAR_cpp, 5},

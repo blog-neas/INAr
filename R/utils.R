@@ -1,3 +1,29 @@
+check_integer <- function(x, minimum = 0L) {
+    if (!is.numeric(x) || length(x) != 1L || !is.finite(x) ||
+        x != floor(x) || x < minimum || x > .Machine$integer.max) {
+        stop(deparse1(substitute(x)), " must be a single integer >= ", minimum,
+             " within the supported integer range.", call. = FALSE)
+    }
+}
+
+check_series <- function(x) {
+    if (!is.numeric(x) || !is.null(dim(x)) || length(x) < 2L ||
+        any(!is.finite(x)) || any(x < 0 | x != floor(x))) {
+        stop("Expected a series of at least two finite non-negative integer counts.",
+             call. = FALSE)
+    }
+    if (all(x == x[1L]))
+        stop("A non-constant series is required.", call. = FALSE)
+}
+
+check_thinning <- function(a) {
+    if (!is.numeric(a) || !is.vector(a) || !length(a) || any(!is.finite(a)) ||
+        any(a < 0) || sum(a) >= 1) {
+        stop("Thinning coefficients must be finite, non-negative and sum to less than one.",
+             call. = FALSE)
+    }
+}
+
 #' Innovations map
 #'
 #' @description

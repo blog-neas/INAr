@@ -78,8 +78,8 @@ print.INARtest <- function (x, digits = getOption("digits"), prefix = "\t", ...)
 #' @rdname INAR
 #' @method summary INAR
 #'
-#' @param object, an `INAR` object
-#' @param ..., additional options
+#' @param object An `INAR` object.
+#' @param ... Additional arguments passed to methods.
 #' @export
 summary.INAR <- function (object, ...){
     #
@@ -196,7 +196,7 @@ summary.INAR <- function (object, ...){
 #' @method summary INARforecast
 #'
 #' @param object an `INARforecast` object
-#' @param ..., additional options
+#' @param ... Additional arguments passed to methods.
 #'
 #' @return the original object, invisibly.
 #' @export
@@ -243,8 +243,6 @@ summary.INARforecast <- function(object, ...){
 #' @rdname INAR
 #' @method fitted INAR
 #'
-#' @param object, an `INAR` object
-#' @param ..., additional options
 #' @export
 fitted.INAR <- function(object, ...){
     stopifnot(inherits(object, "INAR"))
@@ -261,13 +259,11 @@ fitted.INAR <- function(object, ...){
 #' @method predict INAR
 #' @importFrom stats median quantile
 #'
-#' @param object an object of class "INAR".
-#' @param n.ahead forecast horizon.
+#' @param n.ahead Positive integer forecast horizon.
 #' @param type either "mean" or "bootstrap".
-#' @param B number of bootstrap trajectories.
-#' @param level prediction interval level.
+#' @param B Integer number of bootstrap trajectories, at least two.
+#' @param level Prediction interval level strictly between zero and one.
 #' @param seed optional random seed.
-#' @param ... further arguments.
 #'
 #' @return an object of class "INARforecast".
 #' @export
@@ -281,8 +277,12 @@ predict.INAR <- function(object,
 
     type <- match.arg(type)
 
-    stopifnot(B > 1, n.ahead >= 1)
+    check_integer(n.ahead, 1L)
+    check_integer(B, 2L)
+    stopifnot(is.numeric(level), length(level) == 1L, is.finite(level),
+              level > 0, level < 1)
     stopifnot(inherits(object, "INAR"))
+    stopifnot(length(object$alphas) <= length(object$data))
 
     if(type == "mean"){
         forecast <- INARforecast_cpp(object$data , object$mINN, object$alphas, h = n.ahead, B = 0)$forecast
@@ -291,9 +291,22 @@ predict.INAR <- function(object,
         forecastmedian <- NA
     }else{
         if(!is.null(seed)) set.seed(seed)
-        Bdata <- INARforecast_cpp(object$data , object$mINN, object$alphas, h = n.ahead, B = B)
-        forecast <- Bdata$forecast
-        paths <- Bdata$paths
+        if (object$inn == "poi") {
+            paths <- INARforecast_cpp(object$data, object$mINN, object$alphas,
+                                      h = n.ahead, B = B)$paths
+        } else {
+            # Each column is a path, conditional on the same observed past.
+            draws <- draw_innovations(as.double(n.ahead) * B, object$inn, object$par)
+            paths <- matrix(draws, nrow = n.ahead, ncol = B)
+            n <- length(object$data)
+            for (h in seq_len(n.ahead)) {
+                for (j in seq_along(object$alphas)) {
+                    lag <- if (h <= j) object$data[n + h - j] else paths[h - j, ]
+                    paths[h, ] <- paths[h, ] + rbinom(B, lag, object$alphas[j])
+                }
+            }
+        }
+        forecast <- rowMeans(paths)
         forecastmedian <- apply(paths, 1, median)
         lower <- apply(paths, 1, quantile, probs = (1 - level) / 2)
         upper <- apply(paths, 1, quantile, probs = 1 - ( 1 - level) / 2)
@@ -324,7 +337,6 @@ predict.INAR <- function(object,
 #' @importFrom utils head
 #'
 #' @param x an object of class "INARforecast".
-#' @param ... further arguments.
 #'
 #' @return the original object, invisibly.
 #' @export
@@ -366,8 +378,7 @@ print.INARforecast <- function(x, ...) {
 #'
 #' @importFrom ggplot2 ggplot geom_line labs
 #'
-#' @param x, an `INAR` object
-#' @param ..., additional options
+#' @param x An `INAR` object.
 #' @return the original object, invisibly.
 #' @export
 plot.INAR <- function (x, ...){
@@ -411,8 +422,6 @@ plot.INAR <- function (x, ...){
 #' @rdname INARforecast
 #' @method plot INARforecast
 #'
-#' @param x, an `INARforecast` object
-#' @param ..., additional options
 #' @return the original object, invisibly.
 #' @export
 plot.INARforecast <- function (x, ...){
@@ -437,6 +446,7 @@ plot.INARforecast <- function (x, ...){
 #' @return A `ggplot` object.
 #' @export
 plot.INARtest <- function(x, which = "density", ...) {
+    statistic <- NULL  # Column resolved by ggplot2 in the data mask.
 
     if (!inherits(x, "INARtest")) {
         stop("'x' must be an object of class 'INARtest'.", call. = FALSE)
@@ -496,7 +506,7 @@ plot.INARtest <- function(x, which = "density", ...) {
         if(which == "density") {
             gg <- gg +
                 # density of a standard normal distribution:
-                stat_function(fun = dnorm,args = list(mean = 0,sd = 1),
+                stat_function(fun = stats::dnorm,args = list(mean = 0,sd = 1),
                               linewidth = 0.9,colour = "darkred",linetype = "dashed") +
                 geom_density(linewidth = 0.9,colour = "navy")
         }else if(which == "ecdf") {
@@ -565,7 +575,7 @@ plot.INARtest <- function(x, which = "density", ...) {
             gg <- gg +
                 # density of a standard normal distribution:
                 geom_density(aes(group = names), linewidth = 0.8,colour = "gray80") +
-                stat_function(fun = dnorm,args = list(mean = 0,sd = 1),
+                stat_function(fun = stats::dnorm,args = list(mean = 0,sd = 1),
                               linewidth = 0.9,colour = "darkred",linetype = "dashed") +
                 geom_density(data = plot_data1, linewidth = 0.9,colour = "navy")
 

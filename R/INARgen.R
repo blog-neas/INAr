@@ -57,19 +57,19 @@
 #'
 #' @export
 genINAR <- function(n, a, par = NULL, inn="poi", custominn = NULL, burnout=500){
-    stopifnot(is.vector(a) ,all(a >= 0), sum(a) < 1)
-    lags <- length(a)
-    inn <- tolower(inn)
-    s <- n + burnout
-    resid_ <- rep(NA,s)
+    check_integer(n, 1L)
+    check_integer(burnout)
+    check_thinning(a)
+    s <- as.double(n) + burnout
+    check_integer(s, 1L)
+    resid_ <- draw_innovations(s, tolower(inn), par, custominn)
+    sim_X <- INARp_cpp(resid_, unname(a))
+    keep <- burnout + seq_len(n)
+    data.frame(X = sim_X[keep], res = resid_[keep])
+}
 
-    # Check for stationarity
-    mat <- matrix(0, nrow = lags, ncol = lags)
-    mat[row(mat) - 1 == col(mat)] <- 1
-    mat[1,] <- a
-    ev <- eigen(mat)$values
-    stopifnot(all(abs(ev) < 1))
-
+# Use the same parameterization for simulation and conditional forecasts.
+draw_innovations <- function(s, inn, par, custominn = NULL) {
     stopifnot((inn %in% info_inn$inn & !is.null(par)) | inn == "custom")
 
     # Poisson marginal
@@ -295,9 +295,9 @@ genINAR <- function(n, a, par = NULL, inn="poi", custominn = NULL, burnout=500){
         )
 
         # Check se le caratteristiche dei residui sono coerenti con INARp_cpp
-        if (!is.numeric(resid_) || !is.atomic(resid_)) {
+        if (!is.numeric(resid_) || !is.null(dim(resid_)) || length(resid_) != s) {
             stop(
-                "The custom innovation generator must return a numeric vector.",
+                "The custom innovation generator must return a numeric vector of length ", s, ".",
                 call. = FALSE
             )
         }
@@ -320,14 +320,7 @@ genINAR <- function(n, a, par = NULL, inn="poi", custominn = NULL, burnout=500){
         stop("please specify one of the available distributions", call. = FALSE)
     }
 
-    # generazione del campione
-    a_ <- unname(a) # alpha
-
-    ##### VERSIONE C++ #####
-    sim_X <- INARp_cpp(resid_,a_)
-
-    dati_sim <- data.frame(X=sim_X[(burnout+1):s],res=resid_[(burnout+1):s])
-    return(dati_sim)
+    resid_
 }
 
 # veloce esempio --------------------------------------------------------
